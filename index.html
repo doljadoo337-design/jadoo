@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>자두 어드벤처</title>
+<title>자두네</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
 <style>
@@ -64,6 +64,24 @@ body.touch.playing #pad{display:flex}
 #rot{position:fixed;left:0;right:0;top:calc(16px + env(safe-area-inset-top));text-align:center;color:#ffd6e6;font-size:15px;display:none;pointer-events:none}
 @media (orientation:portrait){body.touch.playing #rot{display:block}}
 body{background:linear-gradient(#3a1530,#2a0f22)}
+
+/* 엔딩 사진첩 */
+.hid{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.endbox{margin-top:14px;padding:12px;border-radius:18px;background:#ffe9f1}
+.thumbs{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.thumbs img{width:34px;height:34px;border-radius:8px;object-fit:cover;display:block}
+.card.wide{max-width:780px}
+.gal{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:4px 0 14px}
+@media (max-width:560px){.gal{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gal button{padding:0;border:0;border-radius:14px;overflow:hidden;aspect-ratio:1;background:#ffe3ef;cursor:pointer;box-shadow:0 3px 0 rgba(109,26,68,.25);animation:popin .5s ease backwards}
+.gal img{width:100%;height:100%;object-fit:cover;display:block}
+@keyframes popin{from{opacity:0;transform:scale(.5) rotate(-8deg)}to{opacity:1;transform:none}}
+#galnote{font-size:13px;color:#8a5a70;margin:-6px 0 12px}
+#lb{position:fixed;inset:0;background:rgba(30,8,22,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:10}
+#lb.show{display:flex}
+#lbimg{max-width:92vw;max-height:72vh;border-radius:18px;border:5px solid #fff;box-shadow:0 10px 40px rgba(0,0,0,.4);object-fit:contain;background:#fff}
+#lbn{color:#fff;font-size:18px}
+#lb .row .ghost{min-width:64px}
 </style>
 </head>
 <body>
@@ -99,6 +117,15 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
     </div>
     <input type="file" id="file" accept="image/*">
     <p class="tiny">얼굴이 가운데 있는 사진이 좋아요 · 사진은 이 기기에만 저장돼요</p>
+    <div class="endbox">
+      <div class="row">
+        <label class="ghost" for="files" id="pick2">엔딩 사진첩 고르기 (0/10)</label>
+        <button class="ghost" id="clr2" style="display:none">비우기</button>
+      </div>
+      <input type="file" id="files" class="hid" accept="image/*" multiple>
+      <div class="thumbs" id="thumbs"></div>
+      <p class="tiny" id="endtip">마지막 사막까지 통과하면 고른 강아지 사진 10장이 사진첩으로 나와요</p>
+    </div>
     <div class="worlds">
       <span style="background:#4b3488">1 우주</span>
       <span style="background:#3fae4a">2 숲</span>
@@ -117,8 +144,21 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
   <div class="card">
     <h2 id="mt"></h2>
     <p class="sub" id="mb"></p>
+    <div class="gal" id="mgal"></div>
+    <p id="galnote" style="display:none"></p>
     <div id="mscore"></div>
     <div class="row" id="mbtn"></div>
+  </div>
+</div>
+
+<!-- 사진 크게 보기 -->
+<div id="lb" role="dialog" aria-label="사진 크게 보기">
+  <img id="lbimg" alt="강아지 사진">
+  <div id="lbn"></div>
+  <div class="row">
+    <button class="ghost" id="lbp" aria-label="이전 사진">◀</button>
+    <button class="btn" id="lbx">닫기</button>
+    <button class="ghost" id="lbnx" aria-label="다음 사진">▶</button>
   </div>
 </div>
 
@@ -161,6 +201,13 @@ const WORLDS=[
  {name:'사막',to:'사막으로',key:'desert',grav:.62,jump:-13,ground:'#cf8a3f',top:'#f4c879',plat:'#b9763a',block:'#e0a85a',enemy:'scorpion',hazard:'cactus'}
 ];
 
+/* ---------- 엔딩 사진첩 설정 ----------
+   홈페이지에 올릴 때 모든 방문자에게 같은 사진을 보여주려면
+   index.html과 같은 폴더에 사진 파일을 두고 아래에 이름을 적어 주세요.
+   예: const ENDING_PHOTOS=['dog1.jpg','dog2.jpg','dog3.jpg', ... ,'dog10.jpg'];
+   비워 두면 첫 화면에서 고른 사진(이 기기에만 저장)이 나와요. */
+const ENDING_PHOTOS=[];
+
 /* ---------- 사진 ---------- */
 let photo=null;
 const pv=$('pv'),pg=pv.getContext('2d');
@@ -202,6 +249,59 @@ function drawPreview(){
   $('pick').textContent=photo?'다른 사진으로':'강아지 사진 넣기';
 }
 drawPreview();
+
+/* 엔딩 사진: 긴 변 640px로 줄여서 저장 */
+let endPhotos=[];
+try{endPhotos=JSON.parse(LS.get('jadu_photos')||'[]')||[]}catch(e){endPhotos=[]}
+function shrinkFile(f){return new Promise(res=>{
+  const r=new FileReader();r.onerror=()=>res(null);
+  r.onload=()=>{const im=new Image();im.onerror=()=>res(null);im.onload=()=>{
+    const k=Math.min(1,640/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8))};im.src=r.result};
+  r.readAsDataURL(f)})}
+function saveEnd(){
+  let ok=true;try{localStorage.setItem('jadu_photos',JSON.stringify(endPhotos))}catch(e){ok=false}
+  $('endtip').textContent=ok?'마지막 사막까지 통과하면 고른 강아지 사진 10장이 사진첩으로 나와요':'브라우저 저장 공간이 부족해서, 이 사진들은 이번 접속에서만 보여요';
+}
+function renderThumbs(){
+  const box=$('thumbs');box.innerHTML='';
+  endPhotos.forEach(u=>{const im=document.createElement('img');im.src=u;im.alt='';box.appendChild(im)});
+  $('pick2').textContent=`엔딩 사진첩 고르기 (${endPhotos.length}/10)`;
+  $('clr2').style.display=endPhotos.length?'inline-flex':'none';
+}
+$('files').addEventListener('change',async e=>{
+  const fs=[...(e.target.files||[])].slice(0,10);e.target.value='';
+  if(!fs.length)return;
+  if(endPhotos.length+fs.length>10)endPhotos=endPhotos.slice(0,Math.max(0,10-fs.length));
+  for(const f of fs){const u=await shrinkFile(f);if(u)endPhotos.push(u)}
+  endPhotos=endPhotos.slice(0,10);saveEnd();renderThumbs();
+});
+$('clr2').addEventListener('click',()=>{endPhotos=[];LS.del('jadu_photos');renderThumbs()});
+renderThumbs();
+
+/* 사진이 없을 때 보여줄 그림 강아지 */
+function cartoonCard(i){
+  const c=document.createElement('canvas');c.width=c.height=240;const g=c.getContext('2d');
+  g.fillStyle=['#ffe3ef','#e3f3ff','#e6f8df','#fff1c9','#efe3ff'][i%5];g.fillRect(0,0,240,240);
+  const keep=photo;photo=null;drawHead(g,120,128,80);photo=keep;
+  return c.toDataURL('image/png');
+}
+function galleryList(){
+  if(ENDING_PHOTOS.length)return{list:ENDING_PHOTOS.slice(0,10),note:''};
+  if(endPhotos.length)return{list:endPhotos.slice(),note:''};
+  return{list:Array.from({length:10},(_,i)=>cartoonCard(i)),note:'첫 화면의 "엔딩 사진첩 고르기"로 강아지 사진을 넣으면 여기에 나와요'};
+}
+
+/* 크게 보기 */
+let lbList=[],lbI=0;
+function lbShow(i){lbI=(i+lbList.length)%lbList.length;$('lbimg').src=lbList[lbI];$('lbn').textContent=`${lbI+1} / ${lbList.length}`}
+function lbOpen(list,i){lbList=list;$('lb').classList.add('show');lbShow(i);setTimeout(()=>$('lbx').focus(),30)}
+function lbClose(){$('lb').classList.remove('show')}
+$('lbp').addEventListener('click',()=>lbShow(lbI-1));
+$('lbnx').addEventListener('click',()=>lbShow(lbI+1));
+$('lbx').addEventListener('click',lbClose);
+$('lb').addEventListener('click',e=>{if(e.target.id==='lb')lbClose()});
 
 /* ---------- 소리 ---------- */
 let AC=null,muted=LS.get('jadu_mute')==='1';
@@ -266,20 +366,31 @@ function banner(t){const b=$('banner');b.textContent=t;b.classList.remove('show'
 function setPlaying(on){document.body.classList.toggle('playing',on)}
 
 function startGame(){score=0;lives=3;stage=0;$('title').classList.remove('show');loadStage();tune([523,659,784])}
+let stageStartScore=0;
+function retryStage(){score=stageStartScore;lives=3;loadStage()}
 function loadStage(){
+  stageStartScore=score;
   L=gen(stage);
   p={x:80,y:GY-40,w:30,h:40,vx:0,vy:0,on:null,face:1,coy:0,buf:0,inv:60,anim:0,rx:80,ry:GY-40};
   cam=0;parts=[];pops=[];state='play';
   $('msg').classList.remove('show');setPlaying(true);updHud();
   banner(`${stage+1}단계 · ${WORLDS[stage].name}`);
 }
-function showMsg(t,b,sc,btns){
+function showMsg(t,b,sc,btns,gal){
   state='msg';setPlaying(false);
+  const g=$('mgal');g.innerHTML='';$('galnote').style.display='none';
+  $('mt').parentElement.classList.toggle('wide',!!gal);
+  if(gal){
+    const{list,note}=galleryList();
+    list.forEach((u,i)=>{const bt=document.createElement('button');bt.style.animationDelay=(.25+i*.18)+'s';bt.setAttribute('aria-label',`사진 ${i+1} 크게 보기`);
+      const im=document.createElement('img');im.src=u;im.alt=`강아지 사진 ${i+1}`;bt.appendChild(im);bt.addEventListener('click',()=>lbOpen(list,i));g.appendChild(bt)});
+    if(note){$('galnote').textContent=note;$('galnote').style.display='block'}
+  }
   $('mt').textContent=t;$('mb').textContent=b;
   $('mscore').innerHTML=sc==null?'':'점수 <b>'+sc+'</b>';
   const box=$('mbtn');box.innerHTML='';
-  btns.forEach(([label,fn,ghost],i)=>{const el=document.createElement('button');el.className=ghost?'ghost':'btn';el.textContent=label;el.addEventListener('click',fn);box.appendChild(el);if(i===0)setTimeout(()=>el.focus(),50)});
-  $('msg').classList.add('show');
+  btns.forEach(([label,fn,ghost],i)=>{const el=document.createElement('button');el.className=ghost?'ghost':'btn';el.textContent=label;el.addEventListener('click',fn);box.appendChild(el);if(i===0)setTimeout(()=>el.focus({preventScroll:true}),50)});
+  $('msg').classList.add('show');$('msg').scrollTop=0;
 }
 function saveBest(){if(score>best){best=score;LS.set('jadu_best',best)}$('best').textContent=best}
 function toTitle(){saveBest();state='title';L=null;setPlaying(false);$('msg').classList.remove('show');$('title').classList.add('show')}
@@ -293,13 +404,18 @@ function clearStage(){
     const n=WORLDS[stage+1];
     showMsg(`${stage+1}단계 클리어!`,`${WORLDS[stage].name} 여행 완료! 다음은 ${n.to} 떠나요.`,score,[['다음 세계로',()=>{stage++;loadStage()}]]);
   }else{
-    saveBest();
-    showMsg('다섯 세계 여행 완료!','우주, 숲, 바다, 도시, 사막을 모두 다녀왔어요. 정말 멋진 강아지예요!',score,[['다시 여행하기',startGame],['처음으로',toTitle,1]]);
+    saveBest();showEnding(score);
   }
+}
+function showEnding(sc){
+  setTimeout(()=>tune([784,988,1175,1568]),700);
+  showMsg('다섯 세계 여행 완료!','축하해요! 여행을 마친 강아지의 사진첩이 열렸어요. 사진을 누르면 크게 볼 수 있어요.',sc,[['다시 여행하기',startGame],['처음으로',toTitle,1]],true);
 }
 function gameOver(){
   saveBest();snd(300,.5,'triangle',80);
-  showMsg('앗, 힘이 다 빠졌어요','조금 쉬었다가 다시 도전해 봐요!',score,[['다시 하기',startGame],['처음으로',toTitle,1]]);
+  const w=WORLDS[stage];
+  showMsg('앗, 힘이 다 빠졌어요',`괜찮아요! ${stage+1}단계 ${w.name}부터 하트 3개로 다시 시작할 수 있어요.`,score,
+    [[`${stage+1}단계 다시 하기`,retryStage],...(stage?[['1단계부터',startGame,1]]:[]),['처음으로',toTitle,1]]);
 }
 function hurt(fell){
   lives--;updHud();snd(180,.3,'sawtooth',60);
@@ -563,6 +679,10 @@ function draw(){
 function jumpDown(){if(!keys.j&&p&&state==='play')p.buf=8;keys.j=1}
 addEventListener('keydown',e=>{
   const k=e.key;
+  if($('lb').classList.contains('show')){
+    if(k==='ArrowLeft')lbShow(lbI-1);else if(k==='ArrowRight')lbShow(lbI+1);else if(k==='Escape')lbClose();
+    return;
+  }
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(k)&&state==='play')e.preventDefault();
   if(k==='ArrowLeft'||k==='a'||k==='A')keys.l=1;
   else if(k==='ArrowRight'||k==='d'||k==='D')keys.r=1;
@@ -600,6 +720,9 @@ function loop(now){
   draw();requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+/* 주소 끝에 #ending 을 붙이면 사진첩 화면을 바로 미리 볼 수 있어요 */
+if(location.hash==='#ending'){$('title').classList.remove('show');showEnding(0)}
 }
 </script>
 </body>
