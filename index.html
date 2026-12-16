@@ -257,7 +257,7 @@ function drawPreview(){
   ink(pg,'M-68 103 Q-67 77 -51 57 L-53 62 L-44 28 L45 28 L51 57 L48 53 Q68 73 70 103Z',shade(pg,46,90,'#d5d2d7','#fffdf5'),'#262330',3);
   ink(pg,'M-48 44 Q-6 71 49 41 L51 56 Q6 85 -51 59Z','#df233f','#84142c',2);
   oval(pg,2,77,9.2,9.2,'#bd7028');oval(pg,2,76,7.5,7.5,'#ffd967');oval(pg,0,73,2.5,2,'#fff4c7');
-  jaduHead(pg,0,-6,1,false,-.055,true);pg.restore();
+  jaduHead(pg,0,-6,1,false,-.055,false);pg.restore();
 }
 drawPreview();
 
@@ -343,7 +343,7 @@ function retryStage(){score=stageStartScore;lives=3;loadStage()}
 function loadStage(){
   stageStartScore=score;
   L=gen(stage);
-  p={x:80,y:GY-40,w:30,h:40,vx:0,vy:0,on:null,face:1,coy:0,buf:0,inv:60,anim:0,rx:80,ry:GY-40};
+  p={x:80,y:GY-40,w:30,h:40,vx:0,vy:0,on:null,jumping:false,arrived:false,face:1,coy:0,buf:0,inv:60,anim:0,rx:80,ry:GY-40};
   cam=0;parts=[];pops=[];state='play';
   $('msg').classList.remove('show');setPlaying(true);updHud();
   banner(`${stage+1}단계 · ${WORLDS[stage].name}`);
@@ -359,6 +359,13 @@ function showMsg(t,b,sc,btns,gal){
     if(note){$('galnote').textContent=note;$('galnote').style.display='block'}
   }
   $('mt').textContent=t;$('mb').textContent=b;
+  // 도착한 자두가 결과 창 뒤에 가려져도 웃는 표정이 보이도록 표시한다.
+  if(p?.arrived){
+    const badge=document.createElement('canvas');badge.width=144;badge.height=160;
+    badge.setAttribute('aria-label','도착해서 활짝 웃는 자두');badge.setAttribute('role','img');
+    badge.style.cssText='width:1.35em;height:1.5em;vertical-align:middle;margin-right:.2em';
+    jaduHead(badge.getContext('2d'),72,96,.90,false,-.05,true);$('mt').prepend(badge);
+  }
   $('mscore').innerHTML=sc==null?'':'점수 <b>'+sc+'</b>';
   const box=$('mbtn');box.innerHTML='';
   btns.forEach(([label,fn,ghost],i)=>{const el=document.createElement('button');el.className=ghost?'ghost':'btn';el.textContent=label;el.addEventListener('click',fn);box.appendChild(el);if(i===0)setTimeout(()=>el.focus({preventScroll:true}),50)});
@@ -371,6 +378,7 @@ function pause(){
   showMsg('잠깐 쉬는 중','준비되면 다시 출발해요!',score,[['계속하기',()=>{$('msg').classList.remove('show');state='play';setPlaying(true)}],['처음으로',toTitle,1]]);
 }
 function clearStage(){
+  p.arrived=true;p.jumping=false;
   score+=500;updHud();tune([523,659,784,1047]);
   if(stage<4){
     const n=WORLDS[stage+1];
@@ -390,6 +398,7 @@ function gameOver(){
     [[`${stage+1}단계 다시 하기`,retryStage],...(stage?[['1단계부터',startGame,1]]:[]),['처음으로',toTitle,1]]);
 }
 function hurt(fell){
+  p.jumping=false;
   lives--;updHud();snd(180,.3,'sawtooth',60);
   if(lives<=0){gameOver();return}
   if(fell){p.x=p.rx;p.y=p.ry-10;p.vx=0;p.vy=0}else{p.vy=-7;p.vx=-p.face*4}
@@ -411,12 +420,13 @@ function step(){
   p.vx=Math.max(-max,Math.min(max,p.vx));if(Math.abs(p.vx)<.05)p.vx=0;
   if(p.on)p.coy=7;else if(p.coy>0)p.coy--;
   if(p.buf>0)p.buf--;
-  if(p.buf>0&&(p.coy>0||Wd.swim)){p.vy=Wd.jump;p.buf=0;p.coy=0;snd(Wd.swim?380:440,.12,'square',Wd.swim?520:880);
+  if(p.buf>0&&(p.coy>0||Wd.swim)){p.jumping=true;p.vy=Wd.jump;p.buf=0;p.coy=0;snd(Wd.swim?380:440,.12,'square',Wd.swim?520:880);
     if(Wd.swim)for(let k=0;k<3;k++)parts.push({x:p.x+15,y:p.y+40,vx:(Math.random()-.5)*1.5,vy:-.5,life:40,c:'rgba(255,255,255,.8)',r:3,bub:1})}
   if(!keys.j&&!Wd.swim&&p.vy<-4)p.vy=-4;
   p.vy=Math.min(p.vy+Wd.grav,Wd.swim?2.6:12);
   moveX(p);if(p.x<0){p.x=0;p.vx=0}
   moveY(p);
+  if(p.on)p.jumping=false;
   if(Wd.swim&&p.y<4){p.y=4;p.vy=0}
   if(p.on&&p.on.g){p.rx=Math.max(p.on.x+10,Math.min(p.on.x+p.on.w-p.w-10,p.x));p.ry=p.on.y-p.h}
   if(p.y>H+50){hurt(true);if(state!=='play')return}
@@ -430,7 +440,7 @@ function step(){
     if(e.x<e.a){e.x=e.a;e.vx=Math.abs(e.vx)}
     if(e.x+e.w>e.b){e.x=e.b-e.w;e.vx=-Math.abs(e.vx)}
     if(hit(p,e)){
-      if(p.vy>0&&p.y+p.h-e.y<20){e.alive=0;e.dead=0;p.vy=Wd.swim?-5:-8;addScore(100,e.x+17,e.y,'#fff');snd(220,.15,'square',110)}
+      if(p.vy>0&&p.y+p.h-e.y<20){e.alive=0;e.dead=0;p.jumping=true;p.vy=Wd.swim?-5:-8;addScore(100,e.x+17,e.y,'#fff');snd(220,.15,'square',110)}
       else if(!p.inv){hurt(false);if(state!=='play')return}
     }
   }
@@ -631,7 +641,7 @@ function drawDog(x,y,face,anim,moving,inv,Wd){
   paw(-9,false,false);paw(10,true,false);
   ink(g,'M4 -7 Q10 -3 16 -7 L16 -3 Q10 0 3 -4Z','#ed2345','#a71931',.7);oval(g,12,-1.7,1.45,1.45,'#ffc84a');
   const hy=-12+(run?Math.sin(t*2)*.55:0),hx=10;
-  jaduHead(g,hx,hy,.142,tick%246>=239,air?-.06:wave*.045,run||!air,1);
+  jaduHead(g,hx,hy,.142,tick%246>=239,air?-.06:wave*.045,!!playing&&(p.arrived||p.jumping),1);
   if(Wd.key==='space'||Wd.key==='sea'){
     oval(g,hx,hy-3,15,16,'rgba(192,238,255,.08)');g.strokeStyle='rgba(245,253,255,.9)';g.lineWidth=1.1;g.stroke();
     g.beginPath();g.arc(hx,hy-3,13.6,-2.6,-2.03);g.lineWidth=1.7;g.stroke();
