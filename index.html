@@ -46,7 +46,6 @@ h2{margin:0 0 6px;font-size:32px;line-height:1.1;color:var(--plum);font-weight:4
 .worlds span{padding:5px 11px;border-radius:999px;color:#fff;font-size:15px}
 .best{font-size:16px;color:#6b3a52;margin:12px 0 0}
 .best b{color:var(--plum);font-weight:400}
-#file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 #title{background:transparent}
 #msg{background:rgba(42,15,34,.45)}
 #mscore{font-size:22px;margin:4px 0 16px;color:var(--ink)}
@@ -111,12 +110,6 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
     </h1>
     <p class="sub">우리 강아지와 함께 떠나는 다섯 세계 여행</p>
     <div id="pvbox"><canvas id="pv" width="264" height="264"></canvas></div>
-    <div class="row">
-      <label class="ghost" for="file" id="pick">강아지 사진 넣기</label>
-      <button class="ghost" id="clr" style="display:none">기본 강아지로</button>
-    </div>
-    <input type="file" id="file" accept="image/*">
-    <p class="tiny">얼굴이 가운데 있는 사진이 좋아요 · 사진은 이 기기에만 저장돼요</p>
     <div class="endbox">
       <div class="row">
         <label class="ghost" for="files" id="pick2">엔딩 사진첩 고르기 (0/10)</label>
@@ -208,28 +201,10 @@ const WORLDS=[
    비워 두면 첫 화면에서 고른 사진(이 기기에만 저장)이 나와요. */
 const ENDING_PHOTOS=[];
 
-/* ---------- 사진 ---------- */
-let photo=null;
+/* ---------- 고정 캐릭터 ---------- */
 const pv=$('pv'),pg=pv.getContext('2d');
-function setPhoto(url){const im=new Image();im.onload=()=>{photo=im;drawPreview()};im.src=url}
-const saved=LS.get('jadu_face');if(saved)setPhoto(saved);
-$('file').addEventListener('change',e=>{
-  const f=e.target.files&&e.target.files[0];if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{const im=new Image();im.onload=()=>{
-    const s=Math.min(im.width,im.height),c=document.createElement('canvas');c.width=c.height=220;
-    c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,220,220);
-    const url=c.toDataURL('image/jpeg',.85);LS.set('jadu_face',url);setPhoto(url)};im.src=r.result};
-  r.readAsDataURL(f);e.target.value='';
-});
-$('clr').addEventListener('click',()=>{photo=null;LS.del('jadu_face');drawPreview()});
 
 function drawHead(g,cx,cy,r){
-  if(photo){
-    g.save();g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.clip();g.drawImage(photo,cx-r,cy-r,r*2,r*2);g.restore();
-    g.lineWidth=Math.max(2,r*.13);g.strokeStyle='#fff';g.beginPath();g.arc(cx,cy,r,0,Math.PI*2);g.stroke();
-    return;
-  }
   g.fillStyle='#a8673a';
   for(const s of[-1,1]){g.save();g.translate(cx+s*r*.82,cy-r*.05);g.rotate(s*.35);g.beginPath();g.ellipse(0,0,r*.36,r*.66,0,0,Math.PI*2);g.fill();g.restore()}
   g.fillStyle='#f6d7a7';g.beginPath();g.arc(cx,cy,r*.9,0,Math.PI*2);g.fill();
@@ -244,9 +219,7 @@ function drawHead(g,cx,cy,r){
 function drawPreview(){
   pg.clearRect(0,0,264,264);
   pg.fillStyle='#ffe3ef';pg.beginPath();pg.arc(132,132,128,0,Math.PI*2);pg.fill();
-  drawHead(pg,132,138,photo?112:100);
-  $('clr').style.display=photo?'inline-flex':'none';
-  $('pick').textContent=photo?'다른 사진으로':'강아지 사진 넣기';
+  drawHead(pg,132,138,100);
 }
 drawPreview();
 
@@ -284,7 +257,7 @@ renderThumbs();
 function cartoonCard(i){
   const c=document.createElement('canvas');c.width=c.height=240;const g=c.getContext('2d');
   g.fillStyle=['#ffe3ef','#e3f3ff','#e6f8df','#fff1c9','#efe3ff'][i%5];g.fillRect(0,0,240,240);
-  const keep=photo;photo=null;drawHead(g,120,128,80);photo=keep;
+  drawHead(g,120,128,80);
   return c.toDataURL('image/png');
 }
 function galleryList(){
@@ -517,8 +490,17 @@ function drawBg(Wd){
     circ(W*.7,200,46,'#fff3c4');
     repeat(.12,240,(x,i)=>{ell(x,50+hs(i)*50,40,12,'rgba(255,255,255,.6)')});
     repeat(.22,70,(x,i)=>{const h=80+hs(i)*110;rr(x,GY-h,62,h,4,'#d88aa6')});
-    repeat(.45,90,(x,i)=>{const h=60+hs(i+50)*130,bw=78;rr(x,GY-h,bw,h,6,'#8a5a9e');
-      for(let wy=GY-h+12;wy<GY-14;wy+=20)for(let wx=x+10;wx<x+bw-12;wx+=18)rr(wx,wy,10,12,2,hs(wx*.13+wy*.7)>.45?'#ffd96b':'#6d4580')});
+    repeat(.45,90,(x,i)=>{
+      const h=60+hs(i+50)*130,bw=78;
+      rr(x,GY-h,bw,h,6,'#8a5a9e');
+      // 건물 번호와 층, 열로만 조명을 정해 카메라 이동 중에도 고정한다.
+      for(let row=0;12+row*20<h-14;row++){
+        for(let col=0;10+col*18<bw-12;col++){
+          const lit=hs(i*128+row*8+col)>.45;
+          rr(x+10+col*18,GY-h+12+row*20,10,12,2,lit?'#e9c28d':'#75528a');
+        }
+      }
+    });
     break;
   case'desert':
     grad('#ffbe5c','#fff1c9');
