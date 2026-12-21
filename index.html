@@ -117,6 +117,21 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
 .wide #galnote{margin:4px 0 2px}.wide .btn{min-height:44px;padding:8px 22px;font-size:19px}
 }
 .wide #mgal button{animation:none}
+
+/* 상태 표시는 플레이 중에만 노출한다. */
+#weather{position:absolute;top:46px;left:9px;right:9px;display:none;justify-content:space-between;align-items:flex-start;gap:4px;pointer-events:none}
+body.playing #weather{display:flex}
+#weather [hidden]{display:none}
+#thermal,#protection{display:flex;align-items:center;gap:7px;min-height:30px;padding:6px 10px;border-radius:16px;font-size:14px;line-height:1.1;white-space:nowrap;box-shadow:0 2px 3px #38254229}
+#thermal{background:#fff5db;color:#893310}#thermal.cool{background:#e2fcf6;color:#085f56}#thermal.hot{background:#802911;color:#fff7e7}
+#protection{margin-left:auto;background:#ddfaff;color:#12547b;border:1px solid #88daff;font-variant-numeric:tabular-nums}
+#tempTrack{display:block;width:clamp(45px,11vw,106px);height:8px;background:#653a342e;box-shadow:inset 0 1px 2px #43221835;border-radius:9px;overflow:hidden}
+#thermal.hot #tempTrack{background:#ffffff44}#tempFill{display:block;width:100%;height:100%;transform-origin:left;background:linear-gradient(90deg,#ffbf30,#ff620e);border-radius:9px}
+#thermal.cool #tempFill{background:#16ac92}#thermal.hot #tempFill{background:#ffbd44}
+#milkClock{font-weight:400;min-width:2em;text-align:right}
+#travelTip{font-size:14px;line-height:1.4;color:#5f3a56;margin:7px 0 0}
+@media(max-width:520px),(max-height:480px){#weather{top:41px;left:6px;right:6px}#thermal,#protection{font-size:12px;gap:5px;min-height:24px;padding:5px 7px}#travelTip{font-size:12px;margin-top:5px}}
+@media(max-width:360px){#thermal,#protection{font-size:11px;padding:4px 6px;gap:4px}}
 </style>
 </head>
 <body>
@@ -133,6 +148,10 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
         <button class="pill hb" id="snd" aria-label="효과음">효과음 켬</button>
         <button class="pill hb" id="pz" aria-label="잠깐 멈춤">멈춤</button>
       </div>
+    </div>
+    <div id="weather">
+      <div id="thermal" hidden><span id="heatWord">더위</span><span id="tempTrack" role="meter" aria-label="더위" aria-valuemin="0" aria-valuemax="100"><span id="tempFill"></span></span><span id="degrees">0%</span></div>
+      <div id="protection" hidden>펫밀크 보호 <b id="milkClock"></b></div>
     </div>
     <div id="banner"></div>
   </div>
@@ -156,6 +175,7 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
     </div>
     <button class="btn" id="go">여행 시작!</button>
     <p class="best">최고 점수 <b id="best">0</b><button type="button" id="musicPref" aria-label="배경음악">음악 켬</button></p>
+    <p id="travelTip">펫밀크를 마시면 5초간 적과 장애물로부터 보호돼요.<br>더위는 막지 못하고, 떨어지면 바로 게임오버예요.</p>
     <p class="tiny">키보드: ← → 이동 · 스페이스/↑ 점프 · P 멈춤<br>휴대폰: 화면 아래 버튼으로 움직여요</p>
   </div>
 </div>
@@ -357,6 +377,49 @@ function updSnd(){$('snd').textContent=muted?'효과음 끔':'효과음 켬';$('
 updSnd();
 $('snd').addEventListener('click',()=>{muted=!muted;LS.set('jadu_mute',muted?'1':'0');updSnd();snd(660,.08)});
 
+/* 햇볕과 그늘, 펫밀크. 물리 업데이트 기준 60 프레임 = 1초. */
+const MILK_TIME=300, SUN_LIMIT=360, SUN_REPEAT=180, COOL_RATE=4;
+const cartons=[[288,1480],[288,2180],[288,2380],[288,2490],[288,1940]];
+const shadeStops=[[100,164],[606,132],[1225,100],[1940,112],[2890,144],[3320,128],[4140,106]];
+function placeItems(i){
+  const bottles=cartons[i].map(cx=>({x:cx-13,y:GY-44,w:26,h:37,got:false}));
+  const havens=i===4?shadeStops.map(([cx,w])=>({x:cx-w/2,w,y:GY-126})):[];
+  return {bottles,havens};
+}
+function setWord(id,s){if($(id).textContent!==s)$(id).textContent=s}
+function refreshStatus(){
+  const desert=stage===4,therm=$('thermal');
+  therm.hidden=!desert;$('protection').hidden=!p.milk;
+  if(p.milk)setWord('milkClock',(Math.ceil(p.milk/6)/10).toFixed(1)+'초');
+  if(!desert)return;
+  const pct=Math.floor(100*p.heat/SUN_LIMIT),urgent=pct>=75&&!p.cool;
+  const label=p.cool?(p.heat?'식는 중':'그늘'):urgent?'그늘로!':'더위';
+  if(p.lastPct===pct&&p.lastWord===label)return;
+  p.lastPct=pct;p.lastWord=label;
+  therm.className=p.cool?'cool':urgent?'hot':'';setWord('heatWord',label);setWord('degrees',pct+'%');
+  $('tempTrack').setAttribute('aria-valuenow',pct);$('tempFill').style.transform='scaleX('+(pct/100)+')';
+}
+function collectMilk(){
+  if(p.milk>0)p.milk--;
+  for(const m of L.bottles)if(!m.got&&hit(p,m)){
+    m.got=true;p.milk=MILK_TIME;
+    snd(592,.17,'sine',1184);pops.push({x:m.x+13,y:m.y-12,t:0,txt:'펫밀크 5초'});
+    for(let i=0;i<9;i++){const a=i*Math.PI*2/9;parts.push({x:m.x+13,y:m.y+14,vx:Math.cos(a)*1.8,vy:Math.sin(a)*1.5-1,life:22,c:i%2?'#b8f7ff':'#fff',r:2.3})}
+  }
+}
+function desertStep(){
+  const cx=p.x+p.w/2;
+  p.cool=L.havens.some(s=>cx>=s.x&&cx<=s.x+s.w&&p.y>=s.y&&p.y+p.h<=GY+1);
+  if(p.heatDelay>0)p.heatDelay--;
+  if(p.cool){p.heat=Math.max(0,p.heat-COOL_RATE);return}
+  p.heat=Math.min(SUN_LIMIT,p.heat+1);
+  if(p.heat===SUN_LIMIT&&!p.heatDelay){
+    p.heatDelay=SUN_REPEAT;lives--;updHud();snd(340,.34,'triangle',118);
+    pops.push({x:cx,y:p.y-16,t:0,txt:'더위 -1'});
+    if(lives<=0)gameOver('heat');
+  }
+}
+
 /* ---------- 레벨 생성 ---------- */
 function rng(s){s=s%2147483647||1;return()=>(s=s*16807%2147483647)/2147483647}
 function gen(i){
@@ -388,7 +451,7 @@ function gen(i){
     }
   }
   ground(start,len+18*T);
-  return{S,E,P,Z,goal:{x:len+8*T,y:GY-90,w:80,h:90},end:len+18*T};
+  return{S,E,P,Z,...placeItems(i),goal:{x:len+8*T,y:GY-90,w:80,h:90},end:len+18*T};
 }
 
 /* ---------- 게임 상태 ---------- */
@@ -411,9 +474,10 @@ function retryStage(){score=stageStartScore;lives=3;loadStage()}
 function loadStage(){
   stageStartScore=score;
   L=gen(stage);
-  p={x:80,y:GY-40,w:30,h:40,vx:0,vy:0,on:null,jumping:false,arrived:false,face:1,coy:0,buf:0,inv:60,anim:0,rx:80,ry:GY-40};
+  p={x:80,y:GY-40,w:30,h:40,vx:0,vy:0,on:null,jumping:false,arrived:false,face:1,coy:0,buf:0,inv:60,anim:0,milk:0,heat:0,cool:false,heatDelay:0};
   cam=0;parts=[];pops=[];state='play';
   $('msg').classList.remove('show');setPlaying(true,true);updHud();
+  p.cool=stage===4;refreshStatus();
   banner(`${stage+1}단계 · ${WORLDS[stage].name}`);
 }
 function showMsg(t,b,sc,btns,gal){
@@ -443,14 +507,14 @@ function saveBest(){if(score>best){best=score;LS.set('jadu_best',best)}$('best')
 function toTitle(){$('mgal').replaceChildren();$('lbimg').removeAttribute('src');lbList=[];saveBest();state='title';L=null;setPlaying(false);$('msg').classList.remove('show');$('title').classList.add('show')}
 function pause(){
   if(state!=='play')return;
-  showMsg('잠깐 쉬는 중','준비되면 다시 출발해요!',score,[['계속하기',()=>{$('msg').classList.remove('show');state='play';setPlaying(true)}],['처음으로',toTitle,1]]);
+  showMsg('잠깐 쉬는 중',stage===4?'열기가 가득 차면 하트가 줄어요. 초록 지붕 아래에서 식혀 주세요.':'펫밀크는 5초 동안 적과 장애물만 막아 줘요. 추락하면 게임오버예요.',score,[['계속하기',()=>{$('msg').classList.remove('show');state='play';setPlaying(true)}],['처음으로',toTitle,1]]);
 }
 function clearStage(){
   p.arrived=true;p.jumping=false;
   score+=500;updHud();tune([523,659,784,1047]);
   if(stage<4){
     const n=WORLDS[stage+1];
-    showMsg(`${stage+1}단계 클리어!`,`${WORLDS[stage].name} 여행 완료! 다음은 ${n.to} 떠나요.`,score,[['다음 세계로',()=>{stage++;loadStage()}]]);
+    showMsg(`${stage+1}단계 클리어!`,`${WORLDS[stage].name} 여행 완료! 다음은 ${n.to} 떠나요.${stage===3?' 햇볕에 6초 있으면 하트가 줄어요. 초록 지붕 그늘에서 식혀 주세요.':''}`,score,[['다음 세계로',()=>{stage++;loadStage()}]]);
   }else{
     saveBest();showEnding(score);
   }
@@ -459,19 +523,22 @@ function showEnding(sc){
   setTimeout(()=>tune([784,988,1175,1568]),700);
   showMsg('다섯 세계 여행 완료!','자두의 비밀 사진첩 30장이 모두 열렸어요!',sc,[['다시 여행하기',startGame],['처음으로',toTitle,1]],true);
 }
-function gameOver(){
+function gameOver(reason){
+  p.jumping=false;p.milk=0;
   saveBest();snd(300,.5,'triangle',80);
   const w=WORLDS[stage];
-  showMsg('앗, 힘이 다 빠졌어요',`괜찮아요! ${stage+1}단계 ${w.name}부터 하트 3개로 다시 시작할 수 있어요.`,score,
-    [[`${stage+1}단계 다시 하기`,retryStage],...(stage?[['1단계부터',startGame,1]]:[]),['처음으로',toTitle,1]]);
+  const title=reason==='fall'?'앗, 아래로 떨어졌어요!':reason==='heat'?'자두가 더위에 지쳤어요':'앗, 힘이 다 빠졌어요';
+  const tip=reason==='fall'?'펫밀크로도 추락은 막을 수 없어요. ':reason==='heat'?'초록 지붕 아래에서 더위를 식혀 주세요. ':'';
+  showMsg(title,tip+(stage+1)+'단계 '+w.name+'부터 하트 3개로 다시 시작할 수 있어요.',score,
+    [[(stage+1)+'단계 다시 하기',retryStage],...(stage?[['1단계부터',startGame,1]]:[]),['처음으로',toTitle,1]]);
 }
-function hurt(fell){
-  p.jumping=false;
-  lives--;updHud();snd(180,.3,'sawtooth',60);
+function hurt(){
+  if(p.inv||p.milk)return;
+  p.jumping=false;lives--;updHud();snd(180,.3,'sawtooth',60);
   if(lives<=0){gameOver();return}
-  if(fell){p.x=p.rx;p.y=p.ry-10;p.vx=0;p.vy=0}else{p.vy=-7;p.vx=-p.face*4}
-  p.inv=100;
+  p.vy=-7;p.vx=-p.face*4;p.inv=100;
 }
+
 function addScore(n,x,y,c){score+=n;updHud();pops.push({x,y,t:0,txt:'+'+n});
   for(let k=0;k<7;k++)parts.push({x,y,vx:(Math.random()-.5)*4,vy:-Math.random()*3-1,life:30,c:c||(k%2?'#ffd23f':'#ff8fb1'),r:3});
 }
@@ -496,8 +563,10 @@ function step(){
   moveY(p);
   if(p.on)p.jumping=false;
   if(Wd.swim&&p.y<4){p.y=4;p.vy=0}
-  if(p.on&&p.on.g){p.rx=Math.max(p.on.x+10,Math.min(p.on.x+p.on.w-p.w-10,p.x));p.ry=p.on.y-p.h}
-  if(p.y>H+50){hurt(true);if(state!=='play')return}
+  if(p.y>H+50){lives=0;updHud();gameOver('fall');return}
+  collectMilk();
+  if(Wd.key==='desert'){desertStep();if(state!=='play')return}
+  refreshStatus();
   if(p.inv>0)p.inv--;
   p.anim+=Math.abs(p.vx)*.09;
 
@@ -509,10 +578,10 @@ function step(){
     if(e.x+e.w>e.b){e.x=e.b-e.w;e.vx=-Math.abs(e.vx)}
     if(hit(p,e)){
       if(p.vy>0&&p.y+p.h-e.y<20){e.alive=0;e.dead=0;p.jumping=true;p.vy=Wd.swim?-5:-8;addScore(100,e.x+17,e.y,'#fff');snd(220,.15,'square',110)}
-      else if(!p.inv){hurt(false);if(state!=='play')return}
+      else if(!p.inv&&!p.milk){hurt();if(state!=='play')return}
     }
   }
-  if(!p.inv)for(const z of L.Z){if(hit(p,{x:z.x+6,y:z.y+8,w:z.w-12,h:z.h-8})){hurt(false);if(state!=='play')return;break}}
+  if(!p.inv&&!p.milk)for(const z of L.Z){if(hit(p,{x:z.x+6,y:z.y+8,w:z.w-12,h:z.h-8})){hurt();if(state!=='play')return;break}}
   for(const q of L.P){if(!q.got&&Math.abs(q.x-(p.x+15))<24&&Math.abs(q.y-(p.y+20))<30){q.got=1;addScore(10,q.x,q.y);snd(988,.08,'square',1480)}}
   if(Wd.swim&&tick%24===0)parts.push({x:p.x+15+p.face*14,y:p.y+10,vx:0,vy:-.6,life:60,c:'rgba(255,255,255,.7)',r:2.5,bub:1});
   if(hit(p,L.goal)){clearStage();return}
@@ -687,8 +756,53 @@ function drawGoal(g){
   rr(x+20,y+38,40,18,4,'#fff');ctx.fillStyle='#a8285e';ctx.font='15px Jua, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('자두네',x+40,y+48);
 }
 
-function drawDog(x,y,face,anim,moving,inv,Wd){
-  const g=ctx,playing=state!=='title'&&p,air=playing&&!p.on,swim=air&&Wd.swim;
+/* 사막의 그늘: 차양 아래 표시된 구간만 시원하다. */
+function drawShelter(s){
+  const g=ctx,w=s.w,x=s.x,y=s.y,c=x+w/2;
+  g.save();
+  const wash=g.createLinearGradient(0,y,0,GY);wash.addColorStop(0,'rgba(11,102,112,.35)');wash.addColorStop(1,'rgba(37,183,177,.19)');g.fillStyle=wash;g.fillRect(x,y,w,GY-y);
+  for(const post of [x+5,x+w-5]){rr(post-3,y-4,6,GY-y+4,2,'#865636');rr(post-2,y,2,GY-y,1,'#dd9e62')}
+  ell(c,GY+2,w/2,6,'rgba(48,53,57,.29)');rr(x,GY-3,w,4,2,'#77ffdd');
+  g.translate(c,y);g.lineJoin='round';
+  for(let i=0;i<7;i++){
+    const a=(i/7-.5)*w,b=((i+1)/7-.5)*w;
+    g.fillStyle=i%2?'#8de7bd':'#168574';g.beginPath();g.moveTo(a*.67,-27);g.lineTo(b*.67,-27);g.lineTo(b+.25,0);g.lineTo(a,0);g.closePath();g.fill();
+    g.fillStyle=i%2?'#5fc9a4':'#0b695f';g.beginPath();g.moveTo(a,0);g.lineTo(b+.2,0);g.quadraticCurveTo((a+b)/2,12,a,0);g.fill();
+  }
+  rr(-w*.35,-30,w*.7,5,2.5,'#125951');rr(-23,-24,46,19,8,'#113f3f');
+  g.font='13px Jua, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f5fff6';g.fillText('그늘',0,-14);
+  g.restore();
+}
+function drawCarton(m){
+  const g=ctx;g.save();g.translate(m.x+13,m.y+20+Math.sin(tick*.06+m.x)*2);
+  oval(g,0,1,19,19,'rgba(199,248,255,.42)');
+  ink(g,'M-11 -8 L-6 -16 H8 L12 -9 V13 L6 16 H-11Z','#fffdf8','#185379',1.6);
+  ink(g,'M-11 -8 L-6 -16 H8 L5 -8Z','#95e6f7');ink(g,'M5 -8 L8 -16 L12 -9 V13 L5 16Z','#68bbdf');
+  rr(-7,-18,16,4,1,'#246e9b');rr(-10.5,9,16,6,1,'#3ba7db');
+  oval(g,-2.5,3.4,4.3,3.1,'#1c79aa');
+  for(const [x,y] of [[-7,0],[-4,-3],[-.5,-3],[2.2,0]])oval(g,x,y,1.32,1.68,'#1c79aa');
+  ink(g,'M12 -26 L13 -22 L17 -21 L13 -20 L12 -16 L11 -20 L7 -21 L11 -22Z','#fffbd6');
+  g.restore();
+}
+const dogLayer=document.createElement('canvas');dogLayer.width=dogLayer.height=240;
+const dogBrush=dogLayer.getContext('2d');
+function drawRunner(Wd){
+  const x=p.x,y=p.y,cx=x+15,cy=y+17,shield=p.milk>0,hot=p.heat/SUN_LIMIT;
+  if(shield){ctx.save();oval(ctx,cx,cy,29,28,'rgba(112,232,255,.22)');ctx.lineWidth=2.4;ctx.strokeStyle='#f0ffff';ctx.stroke();
+    ctx.beginPath();ctx.arc(cx,cy,29,-Math.PI/2,(p.milk/MILK_TIME*2-.5)*Math.PI);ctx.strokeStyle='#23b9eb';ctx.lineWidth=2.4;ctx.stroke();ctx.restore()}
+  const running=p.on&&Math.abs(p.vx)>.3;
+  if(hot>0){
+    const b=dogBrush;b.setTransform(3,0,0,3,0,0);b.clearRect(0,0,80,80);
+    drawDog(25,22,p.face,p.anim,running,p.inv,Wd,b);
+    b.save();b.globalCompositeOperation='source-atop';b.fillStyle='rgba(255,103,5,'+(.58*hot)+')';b.fillRect(0,0,80,80);b.restore();
+    ctx.drawImage(dogLayer,x-25,y-22,80,80);
+    if(hot>=.75&&!p.cool){ctx.save();ctx.lineCap='round';ctx.strokeStyle='#ca4e13';ctx.lineWidth=1.9;for(const dx of [-4,3]){const xx=cx+dx,yy=y-10-Math.sin(tick*.08)*1.5;ctx.beginPath();ctx.moveTo(xx,yy);ctx.bezierCurveTo(xx+5,yy-5,xx-4,yy-6,xx+1,yy-11);ctx.stroke()}ctx.restore()}
+  }else drawDog(x,y,p.face,p.anim,running,p.inv,Wd);
+  if(shield){ctx.save();ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.3;ctx.lineCap='round';ctx.beginPath();ctx.arc(cx,cy,25,-2.58,-2.18);ctx.stroke();ctx.restore()}
+}
+
+function drawDog(x,y,face,anim,moving,inv,Wd,g=ctx){
+  const playing=state!=='title'&&p,air=playing&&!p.on,swim=air&&Wd.swim;
   const t=swim?tick*.17:anim*1.28,run=moving||swim;
   const wave=run?Math.sin(t):0,hop=air?0:run?1.6*Math.abs(wave):.35+.35*Math.sin(tick*.065);
   const tilt=swim?-.08:air?Math.min(.15,Math.max(-.19,p.vy*.019)):0;
@@ -736,10 +850,12 @@ function draw(){
   const vis=o=>o.x+(o.w||20)>cam-60&&o.x<cam+W+60;
   drawGoal(L.goal);
   for(const s of L.S)if(vis(s))drawSolid(s,Wd);
+  for(const s of L.havens)if(vis(s))drawShelter(s);
   for(const z of L.Z)if(vis(z))drawHazard(z,Wd.hazard);
   for(const q of L.P)if(!q.got&&vis(q))drawPlum(q.x,q.y);
+  for(const m of L.bottles)if(!m.got&&vis(m))drawCarton(m);
   for(const e of L.E)if(vis(e))drawEnemy(e,Wd.enemy);
-  drawDog(p.x,p.y,p.face,p.anim,p.on&&Math.abs(p.vx)>.3,p.inv,Wd);
+  drawRunner(Wd);
   for(const q of parts){if(q.bub){ctx.strokeStyle=q.c;ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,Math.PI*2);ctx.stroke()}else circ(q.x,q.y,q.r,q.c)}
   ctx.font='18px Jua, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
   for(const q of pops){ctx.globalAlpha=1-q.t/45;ctx.fillStyle='#3a1029';ctx.fillText(q.txt,q.x+1,q.y-q.t*.8+1);ctx.fillStyle='#fff';ctx.fillText(q.txt,q.x,q.y-q.t*.8)}
