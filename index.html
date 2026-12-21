@@ -90,6 +90,33 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
 @media(max-height:520px) and (orientation:landscape){#title .card{display:grid;max-width:680px;grid-template-columns:36% 64%;align-items:center;padding:14px}#title .card>*{grid-column:2}#title #pvbox{grid-column:1;grid-row:1/7;margin:auto}#title h1{font-size:40px}#title .worlds{margin:5px 0 8px}#title .sub{margin-bottom:4px}#title .btn{justify-self:center}#title .best{margin:6px 0 0}.card.wide{max-width:min(98vw,148vh);padding:14px}.gal{grid-template-columns:repeat(5,minmax(0,1fr))}.gal button:last-child{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){.gal button{animation:none}}
 
+
+/* 음향과 완주 사진첩 */
+#musicPref{font:inherit;font-size:14px;color:var(--plum2);border:1px solid #ebc0ce;background:#fff8f9;border-radius:16px;padding:5px 12px;margin-left:10px;cursor:pointer}
+#musicPref[aria-pressed=true]{background:#ffe1ea;color:#8c204d}
+#bgm[aria-pressed=false],#snd[aria-pressed=false]{color:#795967;background:#efdee6}
+#hud .hb{font-size:15px;touch-action:manipulation}
+@media(max-width:520px){#hud .pill,#hud .hb{font-size:12px;padding:5px 7px}#hud .hr{gap:3px}}
+@media(max-width:375px){#hud .pill,#hud .hb{padding:4px 5px;font-size:11px}#hud{gap:2px;padding:4px}#hl{letter-spacing:0}}
+.ov,.ov .card,.gal,.gal button,.gal img{touch-action:pan-y}
+.ov{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#msg .card.wide{max-width:min(820px,94vw);padding:20px clamp(12px,2.4vw,24px)}
+.wide #mt{font-size:clamp(21px,4.7vw,31px)}
+.wide #mb{font-size:clamp(15px,2.2vw,18px);margin:5px 0 14px}
+.wide #mgal{grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(4px,1vw,10px)}
+.wide #mgal button{grid-column:auto;padding:3px;border-radius:13px;touch-action:pan-y;min-width:0}
+.wide #mgal button:focus-visible{outline:3px solid var(--plum);outline-offset:1px}
+.wide #mgal img{border-radius:10px}
+@media(max-width:700px){.wide #mgal{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:500px){.wide #mgal{grid-template-columns:repeat(3,minmax(0,1fr))}#msg .card.wide{padding:14px 10px}.wide .btn{padding:10px 15px;font-size:18px}.wide .ghost{font-size:16px}}
+@media(min-width:701px) and (min-height:640px){
+#msg .card.wide{max-width:clamp(490px,calc(120dvh - 288px),820px);padding:14px 18px 16px}
+.wide #mgal{gap:7px;margin:4px 0 10px}
+.wide #mb{margin:0 0 8px}.wide #mt{font-size:27px;margin-bottom:2px}
+.wide #mscore{margin:2px 0 8px;font-size:18px}.wide #mscore b{font-size:24px}
+.wide #galnote{margin:4px 0 2px}.wide .btn{min-height:44px;padding:8px 22px;font-size:19px}
+}
+.wide #mgal button{animation:none}
 </style>
 </head>
 <body>
@@ -102,7 +129,8 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
       <div class="pill" id="hs">점수 <b>0</b></div>
       <div class="hr">
         <div class="pill" id="hl">♥♥♥</div>
-        <button class="pill hb" id="snd" aria-label="소리 켜기/끄기">소리 켬</button>
+        <button class="pill hb" id="bgm" aria-label="배경음악">음악 켬</button>
+        <button class="pill hb" id="snd" aria-label="효과음">효과음 켬</button>
         <button class="pill hb" id="pz" aria-label="잠깐 멈춤">멈춤</button>
       </div>
     </div>
@@ -127,7 +155,7 @@ body{background:linear-gradient(#3a1530,#2a0f22)}
       <span style="background:#d98a2b">5 사막</span>
     </div>
     <button class="btn" id="go">여행 시작!</button>
-    <p class="best">최고 점수 <b id="best">0</b></p>
+    <p class="best">최고 점수 <b id="best">0</b><button type="button" id="musicPref" aria-label="배경음악">음악 켬</button></p>
     <p class="tiny">키보드: ← → 이동 · 스페이스/↑ 점프 · P 멈춤<br>휴대폰: 화면 아래 버튼으로 움직여요</p>
   </div>
 </div>
@@ -194,24 +222,10 @@ const WORLDS=[
  {name:'사막',to:'사막으로',key:'desert',grav:.62,jump:-13,ground:'#cf8a3f',top:'#f4c879',plat:'#b9763a',block:'#e0a85a',enemy:'scorpion',hazard:'cactus'}
 ];
 
-/* 세 번의 여행 동안 30장 전부를 한 번씩 보여 준다. 사진 자체는 저장하지 않는다. */
+/* 사막 완주 보상: 처음부터 30장 전부 열기 */
 const ENDING_PHOTOS=["jadu-01.webp","jadu-02.webp","jadu-03.webp","jadu-04.webp","jadu-05.webp","jadu-06.webp","jadu-07.webp","jadu-08.webp","jadu-09.webp","jadu-10.webp","jadu-11.webp","jadu-12.webp","jadu-13.webp","jadu-14.webp","jadu-15.webp","jadu-16.webp","jadu-17.webp","jadu-18.webp","jadu-19.webp","jadu-20.webp","jadu-21.webp","jadu-22.webp","jadu-23.webp","jadu-24.webp","jadu-25.webp","jadu-26.webp","jadu-27.webp","jadu-28.webp","jadu-29.webp","jadu-30.webp"];
-let albumState;
-try{albumState=JSON.parse(LS.get('jadu_album_order_v1'))}catch(_){}
-function shuffle(a){for(let i=a.length-1;i>0;--i){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const PHOTO_FOCUS=["57% 50%","84% 50%","100% 50%","100% 50%","50% 50%","70% 50%","50% 0%","50% 0%","50% 100%","50% 0%","50% 100%","65% 50%","0% 50%","45% 50%","50% 15%","50% 94%","50% 10%","50% 92%","75% 50%","50% 46%","50% 100%","50% 85%","50% 55%","50% 94%","65% 50%","50% 48%","0% 50%","0% 50%","59% 50%","50% 93%"];
-function galleryList(){
-  const ids=ENDING_PHOTOS.map((_,i)=>i);
-  let q=albumState?.order,start=albumState?.start;
-  if(!Array.isArray(q)||q.length!==ids.length||new Set(q).size!==ids.length||!q.every(i=>ids.includes(i))||![10,20,30].includes(start)){
-    q=shuffle(ids);start=0;
-  }else if(start===ids.length){
-    const prev=q.slice(-10),rest=shuffle(ids.filter(i=>!prev.includes(i)));
-    q=rest.slice(0,10).concat(shuffle(rest.slice(10).concat(prev)));start=0;
-  }
-  albumState={order:q,start:start+10};LS.set('jadu_album_order_v1',JSON.stringify(albumState));
-  return {list:q.slice(start,start+10).map(i=>ENDING_PHOTOS[i]),note:'사진을 누르면 크게 볼 수 있어요. 다음 완주엔 또 다른 10장!'};
-}
+function galleryList(){return {list:ENDING_PHOTOS,note:'사진을 누르면 크게 볼 수 있어요. 옆으로 넘기거나 방향키로 이동하세요.'}}
 
 /* 자두 캐릭터와 장식 */
 const pv=$('pv'),pg=pv.getContext('2d');
@@ -248,7 +262,7 @@ portraits[0].addEventListener('load',drawPreview);drawPreview();
 let lbList=[],lbI=0;
 function lbShow(i){$('lbimg').alt='자두 사진 '+((i+lbList.length)%lbList.length+1);lbI=(i+lbList.length)%lbList.length;$('lbimg').src=lbList[lbI];$('lbn').textContent=`${lbI+1} / ${lbList.length}`}
 function lbOpen(list,i){lbList=list;$('lb').classList.add('show');lbShow(i);setTimeout(()=>$('lbx').focus(),30)}
-function lbClose(){$('mgal').children[lbI]?.focus({preventScroll:true});$('lb').classList.remove('show')}
+function lbClose(){$('lb').classList.remove('show');const item=$('mgal').children[lbI];if(item){item.focus({preventScroll:true});item.scrollIntoView({block:'nearest'})}}
 $('lbp').addEventListener('click',()=>lbShow(lbI-1));
 $('lbnx').addEventListener('click',()=>lbShow(lbI+1));
 $('lbx').addEventListener('click',lbClose);
@@ -260,15 +274,86 @@ $('lbimg').addEventListener('touchend',e=>{if(!swipeStart)return;const v=e.chang
 
 /* ---------- 소리 ---------- */
 let AC=null,muted=LS.get('jadu_mute')==='1';
+/* 자두의 여행: 세계별 16마디 루프. 악보의 한 칸은 8분음표, -는 여음, .은 쉼표. */
+const scores=[
+  // 별빛 산책: 유리 종소리
+  [90,60,'16451425','sine',.50,
+    '3-5-7-9- 8--6-53- 4-68-6-4 5---2-.- 3-578-5- 6-3-2-1- 2-4-6-8- 7---5--- 8-7-5-3- 6--5-3-- 4-6-8-9- 7--5-2-- 3-5-7-8- 6-5-3-1- 2--4-6-9 8----...'],
+  // 나뭇잎 발자국: 통통 튀는 나무 건반
+  [112,62,'14516145','triangle',.27,
+    '35.53-21 4-64.321 25.57-65 3--1-... 6-83.565 3-51.232 46.48-64 5--2-... 8-53.235 6-48-654 5-79.875 3--5-... 6-83.565 3-21-3.5 4-68.654 2-7-8-..'],
+  // 물결 우편: 긴 음과 부드러운 분산화음
+  [80,58,'14362541','sine',.17,
+    '3---5-8- 6---4--- 5--7-5-3 6----... 2---4-6- 5--2-7-- 6-5-4-2- 3----... 8---5-3- 4---6-8- 7--5-3-- 6----... 4-6-9--- 7---5-2- 4--3-2-- 1----...'],
+  // 골목을 달려: 당김음과 전자 베이스
+  [118,60,'64156425','triangle',.37,
+    '6-.83.56 4-.68-6. 5.35-832 .25-7-5. 6-.83.56 8-.64-3. 2.46-42. 5--7-.5. 8-6.3-56 .46-8-9. 8.75-32. 5--2-... 6-.83.56 4-68.6-4 2-49-64. 5.7-8-..'],
+  // 모래 언덕: 단조의 짧은 현악 선율
+  [102,62,'61546425','triangle',.43,
+    '6-78-3-5 8-7-535- 7--5-257 6-4-2-4- 6-83-6-5 4--6-8-6 9-64-2-4 5----... 8-76-3-5 3-58-3-2 5-79-7-5 6-48-6-4 3-56-8-9 8--6-4-6 2-46-5-4 2--5-6..']
+];
+const degrees=[0,2,4,5,7,9,11];
+function hz(root,d){const j=d-1;return 440*Math.pow(2,(root+degrees[(j%7+7)%7]+12*Math.floor(j/7)-69)/12)}
+let musicOn=LS.get('jadu_music')!=='0',band=null,bookmark=0;
+function audioReady(){
+  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended'||AC.state==='interrupted')AC.resume().catch(()=>{});return AC}catch(_){return null}
+}
+function playNote(bus,t,f,span,level,wave='sine',glide=0){
+  const o=AC.createOscillator(),v=AC.createGain();o.type=wave;o.frequency.setValueAtTime(f,t);
+  if(glide)o.frequency.exponentialRampToValueAtTime(glide,t+span*.8);
+  const env=v.gain;env.setValueAtTime(0,t);env.linearRampToValueAtTime(level,t+Math.min(.018,span*.12));
+  env.exponentialRampToValueAtTime(.00005,t+span);o.connect(v);v.connect(bus);o.start(t);o.stop(t+span+.01);
+}
+function musicStep(m,n,t){
+  const [tempo,root,chords,wave,shine,bars]=scores[m.world],bar=Math.floor(n/8)%16,i=n%8;
+  const line=m.lines[bar],beat=m.unit,degree=Number(chords[bar%8]),bus=m.bus;
+  const lead=Number(line[i]);
+  if(lead){let len=1;while(line[i+len]==='-')len++;
+    const f=hz(root,lead),duration=beat*(len*.96+(m.world===2?1.7:.78));
+    playNote(bus,t,f,duration,.085,wave);playNote(bus,t,f*2.002,duration*.66,.057*shine);
+    if(m.world===0||m.world===2)playNote(bus,t+beat*1.5,f,duration*.82,.014);
+  }
+  if(i===0||i===4||(m.world===3&&i===7)){
+    const d=degree+(i===4?4:0);playNote(bus,t,hz(root,d)/4,beat*(i===7?1.35:3.8),.083,'triangle');
+  }
+  const arp=[[0,4,2,4],[2,4,2,7],[0,2,4,7],[0,2,4,2],[0,4,7,2]][m.world];
+  if(i%2===1)playNote(bus,t,hz(root,degree+arp[(i-1)/2])/2,beat*2.3,.037);
+  if(m.world===1||m.world===3||m.world===4){
+    if(i===0||i===(m.world===3?3:4))playNote(bus,t,125,.14,.06,'sine',48);
+    if(i===2||i===6)playNote(bus,t,930,.055,.017,'triangle',410);
+  }
+}
+function stopMusic(){
+  if(!band)return;
+  const m=band;band=null;clearInterval(m.timer);bookmark=Math.max(0,m.pos-Math.ceil((m.next-AC.currentTime)/m.unit))%128;
+  const t=AC.currentTime;m.bus.gain.cancelScheduledValues(t);m.bus.gain.setTargetAtTime(0,t,.017);
+  setTimeout(()=>m.bus.disconnect(),140);
+}
+function startMusic(reset=false){
+  stopMusic();if(reset)bookmark=0;
+  if(!musicOn||state!=='play'||document.hidden||!audioReady())return;
+  const score=scores[stage];const m=band={world:stage,bus:AC.createGain(),unit:30/score[0],lines:score[5].split(' '),next:AC.currentTime+(reset?.42:.05),pos:bookmark};
+  m.bus.gain.value=.54;m.bus.connect(AC.destination);
+  function schedule(){if(band!==m)return;
+    const t=AC.currentTime;if(m.next<t-.05)m.next=t+.03;
+    while(m.next<t+.16){musicStep(m,m.pos,m.next);m.next+=m.unit;m.pos++}
+  }
+  schedule();m.timer=setInterval(schedule,60);
+}
+function paintMusic(){for(const btn of [$('bgm'),$('musicPref')]){btn.textContent='음악 '+(musicOn?'켬':'끔');btn.setAttribute('aria-pressed',String(musicOn))}}
+function toggleMusic(){musicOn=!musicOn;LS.set('jadu_music',musicOn?'1':'0');paintMusic();if(musicOn)startMusic();else stopMusic()}
+for(const btn of [$('bgm'),$('musicPref')])btn.addEventListener('click',toggleMusic);
+paintMusic();
+
 function snd(f,d=.1,type='square',f2){
-  if(muted)return;
-  try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();
+  if(muted||document.hidden||!audioReady())return;
+  try{
     const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);
     if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(.07,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
     o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d)}catch(e){}
 }
 const tune=n=>n.forEach((f,i)=>setTimeout(()=>snd(f,.14,'square'),i*110));
-function updSnd(){$('snd').textContent=muted?'소리 끔':'소리 켬'}
+function updSnd(){$('snd').textContent=muted?'효과음 끔':'효과음 켬';$('snd').setAttribute('aria-pressed',String(!muted))}
 updSnd();
 $('snd').addEventListener('click',()=>{muted=!muted;LS.set('jadu_mute',muted?'1':'0');updSnd();snd(660,.08)});
 
@@ -318,9 +403,9 @@ function updHud(){
   $('hl').textContent='♥'.repeat(Math.max(0,lives))+'♡'.repeat(Math.max(0,3-lives));
 }
 function banner(t){const b=$('banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show')}
-function setPlaying(on){document.body.classList.toggle('playing',on)}
+function setPlaying(on,reset=false){document.body.classList.toggle('playing',on);if(on)startMusic(reset);else stopMusic()}
 
-function startGame(){score=0;lives=3;stage=0;$('title').classList.remove('show');loadStage();tune([523,659,784])}
+function startGame(){$('mgal').replaceChildren();$('lbimg').removeAttribute('src');lbList=[];score=0;lives=3;stage=0;$('title').classList.remove('show');loadStage();tune([523,659,784])}
 let stageStartScore=0;
 function retryStage(){score=stageStartScore;lives=3;loadStage()}
 function loadStage(){
@@ -328,7 +413,7 @@ function loadStage(){
   L=gen(stage);
   p={x:80,y:GY-40,w:30,h:40,vx:0,vy:0,on:null,jumping:false,arrived:false,face:1,coy:0,buf:0,inv:60,anim:0,rx:80,ry:GY-40};
   cam=0;parts=[];pops=[];state='play';
-  $('msg').classList.remove('show');setPlaying(true);updHud();
+  $('msg').classList.remove('show');setPlaying(true,true);updHud();
   banner(`${stage+1}단계 · ${WORLDS[stage].name}`);
 }
 function showMsg(t,b,sc,btns,gal){
@@ -337,7 +422,7 @@ function showMsg(t,b,sc,btns,gal){
   $('mt').parentElement.classList.toggle('wide',!!gal);
   if(gal){
     const{list,note}=galleryList();
-    list.forEach((u,i)=>{const bt=document.createElement('button');bt.style.animationDelay=(.05+i*.07)+'s';bt.setAttribute('aria-label',`사진 ${i+1} 크게 보기`);
+    list.forEach((u,i)=>{const bt=document.createElement('button');bt.setAttribute('aria-label',`사진 ${i+1} 크게 보기`);
       const im=document.createElement('img');im.style.objectPosition=PHOTO_FOCUS[ENDING_PHOTOS.indexOf(u)]||'center';im.src=u;im.alt=`강아지 사진 ${i+1}`;bt.appendChild(im);bt.addEventListener('click',()=>lbOpen(list,i));g.appendChild(bt)});
     if(note){$('galnote').textContent=note;$('galnote').style.display='block'}
   }
@@ -372,7 +457,7 @@ function clearStage(){
 }
 function showEnding(sc){
   setTimeout(()=>tune([784,988,1175,1568]),700);
-  showMsg('다섯 세계 여행 완료!','깜짝 선물! 자두의 비밀 사진첩이 열렸어요.',sc,[['다시 여행하기',startGame],['처음으로',toTitle,1]],true);
+  showMsg('다섯 세계 여행 완료!','자두의 비밀 사진첩 30장이 모두 열렸어요!',sc,[['다시 여행하기',startGame],['처음으로',toTitle,1]],true);
 }
 function gameOver(){
   saveBest();snd(300,.5,'triangle',80);
@@ -668,6 +753,7 @@ function jumpDown(){if(!keys.j&&p&&state==='play')p.buf=8;keys.j=1}
 addEventListener('keydown',e=>{
   const k=e.key;
   if($('lb').classList.contains('show')){
+    if(k==='ArrowLeft'||k==='ArrowRight')e.preventDefault();
     if(k==='ArrowLeft')lbShow(lbI-1);else if(k==='ArrowRight')lbShow(lbI+1);else if(k==='Escape')lbClose();
     return;
   }
@@ -693,7 +779,8 @@ function bindBtn(el,k){
 bindBtn($('bl'),'l');bindBtn($('br'),'r');bindBtn($('bj'),'j');
 $('go').addEventListener('click',startGame);
 $('pz').addEventListener('click',pause);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(state==='play'&&!band)startMusic()});
+addEventListener('pagehide',stopMusic);addEventListener('pageshow',()=>{if(state==='play'&&!band)startMusic()});
 addEventListener('blur',()=>{keys.l=keys.r=keys.j=0});
 
 /* ---------- 루프 ---------- */
