@@ -129,8 +129,8 @@ body.playing #weather{display:flex}
 #thermal.hot #tempTrack{background:#ffffff44}#tempFill{display:block;width:100%;height:100%;transform-origin:left;background:linear-gradient(90deg,#ffbf30,#ff620e);border-radius:9px}
 #thermal.cool #tempFill{background:#16ac92}#thermal.hot #tempFill{background:#ffbd44}
 #milkClock{font-weight:400;min-width:2em;text-align:right}
-#travelTip{font-size:14px;line-height:1.4;color:#5f3a56;margin:7px 0 0}
-@media(max-width:520px),(max-height:480px){#weather{top:41px;left:6px;right:6px}#thermal,#protection{font-size:12px;gap:5px;min-height:24px;padding:5px 7px}#travelTip{font-size:12px;margin-top:5px}}
+
+@media(max-width:520px),(max-height:480px){#weather{top:41px;left:6px;right:6px}#thermal,#protection{font-size:12px;gap:5px;min-height:24px;padding:5px 7px}}
 @media(max-width:360px){#thermal,#protection{font-size:11px;padding:4px 6px;gap:4px}}
 </style>
 </head>
@@ -175,7 +175,6 @@ body.playing #weather{display:flex}
     </div>
     <button class="btn" id="go">여행 시작!</button>
     <p class="best">최고 점수 <b id="best">0</b><button type="button" id="musicPref" aria-label="배경음악">음악 켬</button></p>
-    <p id="travelTip">펫밀크를 마시면 5초간 적과 장애물로부터 보호돼요.<br>더위는 막지 못하고, 떨어지면 바로 게임오버예요.</p>
     <p class="tiny">키보드: ← → 이동 · 스페이스/↑ 점프 · P 멈춤<br>휴대폰: 화면 아래 버튼으로 움직여요</p>
   </div>
 </div>
@@ -379,11 +378,11 @@ $('snd').addEventListener('click',()=>{muted=!muted;LS.set('jadu_mute',muted?'1'
 
 /* 햇볕과 그늘, 펫밀크. 물리 업데이트 기준 60 프레임 = 1초. */
 const MILK_TIME=300, SUN_LIMIT=360, SUN_REPEAT=180, COOL_RATE=4;
-const cartons=[[288,1480],[288,2180],[288,2380],[288,2490],[288,1940]];
+const milkSpot=[1480,2180,2140,2500,2890];
 const shadeStops=[[100,164],[606,132],[1225,100],[1940,112],[2890,144],[3320,128],[4140,106]];
 function placeItems(i){
-  const bottles=cartons[i].map(cx=>({x:cx-13,y:GY-44,w:26,h:37,got:false}));
-  const havens=i===4?shadeStops.map(([cx,w])=>({x:cx-w/2,w,y:GY-126})):[];
+  const bottles=[{x:milkSpot[i]-13,y:GY-44,w:26,h:37,got:false}];
+  const havens=i===4?shadeStops.map(([cx,w],k)=>({x:cx-w/2,w,y:GY-[119,110,97,109,121,108,102][k],dir:k%2?-1:1})):[];
   return {bottles,havens};
 }
 function setWord(id,s){if($(id).textContent!==s)$(id).textContent=s}
@@ -393,7 +392,7 @@ function refreshStatus(){
   if(p.milk)setWord('milkClock',(Math.ceil(p.milk/6)/10).toFixed(1)+'초');
   if(!desert)return;
   const pct=Math.floor(100*p.heat/SUN_LIMIT),urgent=pct>=75&&!p.cool;
-  const label=p.cool?(p.heat?'식는 중':'그늘'):urgent?'그늘로!':'더위';
+  const label=p.cool?(p.heat?'식는 중':'시원함'):urgent?'뜨거움':'더위';
   if(p.lastPct===pct&&p.lastWord===label)return;
   p.lastPct=pct;p.lastWord=label;
   therm.className=p.cool?'cool':urgent?'hot':'';setWord('heatWord',label);setWord('degrees',pct+'%');
@@ -507,14 +506,14 @@ function saveBest(){if(score>best){best=score;LS.set('jadu_best',best)}$('best')
 function toTitle(){$('mgal').replaceChildren();$('lbimg').removeAttribute('src');lbList=[];saveBest();state='title';L=null;setPlaying(false);$('msg').classList.remove('show');$('title').classList.add('show')}
 function pause(){
   if(state!=='play')return;
-  showMsg('잠깐 쉬는 중',stage===4?'열기가 가득 차면 하트가 줄어요. 초록 지붕 아래에서 식혀 주세요.':'펫밀크는 5초 동안 적과 장애물만 막아 줘요. 추락하면 게임오버예요.',score,[['계속하기',()=>{$('msg').classList.remove('show');state='play';setPlaying(true)}],['처음으로',toTitle,1]]);
+  showMsg('잠깐 쉬는 중','준비되면 다시 출발해요!',score,[['계속하기',()=>{$('msg').classList.remove('show');state='play';setPlaying(true)}],['처음으로',toTitle,1]]);
 }
 function clearStage(){
   p.arrived=true;p.jumping=false;
   score+=500;updHud();tune([523,659,784,1047]);
   if(stage<4){
     const n=WORLDS[stage+1];
-    showMsg(`${stage+1}단계 클리어!`,`${WORLDS[stage].name} 여행 완료! 다음은 ${n.to} 떠나요.${stage===3?' 햇볕에 6초 있으면 하트가 줄어요. 초록 지붕 그늘에서 식혀 주세요.':''}`,score,[['다음 세계로',()=>{stage++;loadStage()}]]);
+    showMsg(`${stage+1}단계 클리어!`,`${WORLDS[stage].name} 여행 완료! 다음은 ${n.to} 떠나요.`,score,[['다음 세계로',()=>{stage++;loadStage()}]]);
   }else{
     saveBest();showEnding(score);
   }
@@ -528,8 +527,7 @@ function gameOver(reason){
   saveBest();snd(300,.5,'triangle',80);
   const w=WORLDS[stage];
   const title=reason==='fall'?'앗, 아래로 떨어졌어요!':reason==='heat'?'자두가 더위에 지쳤어요':'앗, 힘이 다 빠졌어요';
-  const tip=reason==='fall'?'펫밀크로도 추락은 막을 수 없어요. ':reason==='heat'?'초록 지붕 아래에서 더위를 식혀 주세요. ':'';
-  showMsg(title,tip+(stage+1)+'단계 '+w.name+'부터 하트 3개로 다시 시작할 수 있어요.',score,
+  showMsg(title,(stage+1)+'단계 '+w.name+'부터 하트 3개로 다시 시작할 수 있어요.',score,
     [[(stage+1)+'단계 다시 하기',retryStage],...(stage?[['1단계부터',startGame,1]]:[]),['처음으로',toTitle,1]]);
 }
 function hurt(){
@@ -756,22 +754,37 @@ function drawGoal(g){
   rr(x+20,y+38,40,18,4,'#fff');ctx.fillStyle='#a8285e';ctx.font='15px Jua, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('자두네',x+40,y+48);
 }
 
-/* 사막의 그늘: 차양 아래 표시된 구간만 시원하다. */
-function drawShelter(s){
-  const g=ctx,w=s.w,x=s.x,y=s.y,c=x+w/2;
-  g.save();
-  const wash=g.createLinearGradient(0,y,0,GY);wash.addColorStop(0,'rgba(11,102,112,.35)');wash.addColorStop(1,'rgba(37,183,177,.19)');g.fillStyle=wash;g.fillRect(x,y,w,GY-y);
-  for(const post of [x+5,x+w-5]){rr(post-3,y-4,6,GY-y+4,2,'#865636');rr(post-2,y,2,GY-y,1,'#dd9e62')}
-  ell(c,GY+2,w/2,6,'rgba(48,53,57,.29)');rr(x,GY-3,w,4,2,'#77ffdd');
-  g.translate(c,y);g.lineJoin='round';
-  for(let i=0;i<7;i++){
-    const a=(i/7-.5)*w,b=((i+1)/7-.5)*w;
-    g.fillStyle=i%2?'#8de7bd':'#168574';g.beginPath();g.moveTo(a*.67,-27);g.lineTo(b*.67,-27);g.lineTo(b+.25,0);g.lineTo(a,0);g.closePath();g.fill();
-    g.fillStyle=i%2?'#5fc9a4':'#0b695f';g.beginPath();g.moveTo(a,0);g.lineTo(b+.2,0);g.quadraticCurveTo((a+b)/2,12,a,0);g.fill();
-  }
-  rr(-w*.35,-30,w*.7,5,2.5,'#125951');rr(-23,-24,46,19,8,'#113f3f');
-  g.font='13px Jua, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f5fff6';g.fillText('그늘',0,-14);
+/* 야자수 잎과 모래 위 그림자에 같은 중심과 폭을 쓴다. */
+function drawOasis(s){
+  const g=ctx,half=s.w/2,c=s.x+half,high=GY-s.y;
+  g.save();g.translate(c,GY);g.scale(s.dir,1);g.lineJoin='round';g.lineCap='round';
+  // 낮은 모래 둑과 물가
+  g.save();g.scale(half/70,1);
+  oval(g,1,-12,66,15,'#eda651');oval(g,1,-15,64,14,'#ffe3a0');
+  ink(g,'M-61 -16 Q-58 -21 -47 -21 Q-35 -28 -13 -25 C4 -31 17 -26 23 -26 Q52 -24 58 -18 C75 -8 25 -6 11 -6 Q-38 -3 -58 -11Z',shade(g,-27,-5,'#168797','#24c8be','#8ff4da'),'#f8ffd7',1.5);
+  for(let i=0;i<5;i++){let dx=1.3*Math.sin(tick*.033+i*1.6);rr([-42,-12,13,32,-21][i]+dx,[-16,-21,-11,-17,-12][i],[14,9,18,12,7][i],1.4,.7,'#d1fff1')}
+  function tuft(x,y,k){g.save();g.translate(x,y);g.scale(k,k);ink(g,'M0 0 Q-9 -1 -13 -12 Q-4 -10 -1 -4 Q-5 -14 3 -19 Q7 -9 3 -5 Q10 -12 15 -10 Q10 -1 0 0Z','#177e5f');ink(g,'M-1 0 Q-7 -5 -6 -9 L0 -3 Q1 -9 7 -12 L4 -3 L9 -6 Q8 -1 -1 0Z','#80cb54');g.restore()}
+  tuft(-50,-22,.86);tuft(43,-22,1.15);tuft(54,-19,.68);
+  for(const [x,y,r] of [[-57,-15,6],[-49,-13,4],[53,-13,7],[44,-11,4]]){oval(g,x,y,r,r*.64,'#ad7450');oval(g,x-1,y-1,r*.88,r*.49,'#f6c17b')}
+  // 모래 위의 그늘
+  oval(g,0,2,70,6.3,'rgba(81,49,49,.28)');oval(g,-3,1,58,3.7,'rgba(63,60,44,.18)');
   g.restore();
+  // 부드럽게 휘어진 마디가 있는 야자수 줄기
+  g.save();g.scale(half/70,high/120);
+  ink(g,'M-45 -13 Q-42 -74 -5 -120 L4 -118 Q-27 -67 -27 -13 Q-35 -9 -45 -13Z',shade(g,-115,-13,'#754622','#b47738','#93512b'),'#794521',1.5);
+  ink(g,'M-43 -15 Q-38 -75 -4 -116 Q-33 -63 -37 -15Z','#efb253');
+  for(let j=0;j<8;j++){const t=.08+j*.11,x=-36*(1-t*t)+5*t*(1-t),y=-15-99*t,w=8-3.7*t;g.beginPath();g.moveTo(x-w,y-2);g.quadraticCurveTo(x,y+3,x+w,y+1);g.strokeStyle='#714426';g.lineWidth=1.6;g.stroke()}
+  g.restore();
+  // 잎과 열매
+  g.save();g.translate(0,-high);g.scale(half/70,1);
+  const leaf='M0 0 C15 -23 51 -26 70 8 Q58 1 51 0 L47 -7 L48 0 L37 -2 L32 -10 L33 -2 L24 -3 L20 -8 L20 -2 Q10 -3 0 0Z';
+  function palm(side,rotation,k,top,lower){g.save();g.scale(side,1);g.rotate(rotation);g.scale(k,k);ink(g,leaf,lower,'#0c684e',1.1);ink(g,'M0 0 C15 -23 51 -26 70 8 Q40 -16 0 0Z',top);g.restore()}
+  palm(-1,-.69,.81,'#a8db59','#4dac52');palm(1,-.84,.73,'#b0db56','#46a658');
+  palm(-1,-.17,1,'#7ad652','#299758');palm(1,-.08,.99,'#8bd650','#169659');
+  palm(-1,.37,.94,'#59c451','#0a8059');palm(1,.45,.91,'#54c963','#117e55');
+  palm(-1,.94,.65,'#52b94d','#086949');palm(1,1.14,.51,'#62c64e','#148050');
+  for(const [x,y,r] of [[-6,4,5],[4,5,5.4],[-1,10,4.4]]){oval(g,x,y,r,r*1.06,'#683a23');oval(g,x-1,y-1,r*.77,r*.76,'#ae642b');oval(g,x-2,y-2,1.2,1,'#e8ab56')}
+  g.restore();g.restore();
 }
 function drawCarton(m){
   const g=ctx;g.save();g.translate(m.x+13,m.y+20+Math.sin(tick*.06+m.x)*2);
@@ -850,7 +863,7 @@ function draw(){
   const vis=o=>o.x+(o.w||20)>cam-60&&o.x<cam+W+60;
   drawGoal(L.goal);
   for(const s of L.S)if(vis(s))drawSolid(s,Wd);
-  for(const s of L.havens)if(vis(s))drawShelter(s);
+  for(const s of L.havens)if(vis(s))drawOasis(s);
   for(const z of L.Z)if(vis(z))drawHazard(z,Wd.hazard);
   for(const q of L.P)if(!q.got&&vis(q))drawPlum(q.x,q.y);
   for(const m of L.bottles)if(!m.got&&vis(m))drawCarton(m);
