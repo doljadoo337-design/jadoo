@@ -534,11 +534,19 @@ function seaEncounter(){
   if(L.reload===47||L.reload===0&&$('gas').classList.contains('charging')){$('gas').classList.toggle('charging',L.reload>0);$('gas').setAttribute('aria-disabled',String(L.reload>0))}
 }
 const RIDE_FRAMES=420;
+// 사막에서는 등 위 과녁에 내려앉는 경우만 예외다. 피격 무적, 펫밀크, 하트 수와 무관하다.
+function failWorm(missed=false){
+  if(L.lastDive||L.ride)return;
+  lives=0;L.lastDive=missed?'missed':'worm';L.worm.dive=1;
+  Object.assign(p,{vx:0,vy:0,jumping:false,buf:0,inv:0,milk:0});
+  updHud();refreshStatus();updateEventUI();snd(130,.52,'triangle',33);
+}
 function wormEncounter(prevFeet){
   const s=L.worm,cx=p.x+15;
   if(!s||s.gone)return;
   if(s.dive){if(++s.dive>49)s.gone=true;return}
-  if(s.age<0&&cx<s.x-Math.min(382,W*.60))return;
+  if(cx>s.x+78){failWorm(true);return}
+  if(s.age<0&&cx<s.x-Math.max(330,Math.min(382,W*.60)))return;
   if(++s.age===0)snd(92,.56,'triangle',40);
   if(s.age===15)snd(58,.42,'sawtooth',104);
   if(s.age<40)return;
@@ -551,8 +559,15 @@ function wormEncounter(prevFeet){
     Object.assign(p,{x:s.x-15,y:s.top-p.h,vy:0,vx:0,face:1,jumping:false,on:s,inv:0,milk:0,heat:0,cool:false,buf:0});
     parts=[];pops=[];refreshStatus();tune([330,494,659,988]);return;
   }
-  if(dx>=-53&&dx<=64&&foot>s.top+1&&p.y<GY&&foot<=GY+8){
-    s.dive=1;snd(130,.52,'triangle',33);hurt(2,'모래벌레');
+  // 자두의 몸과 실제로 드러난 머리·등 마디가 맞닿는지 검사한다.
+  const touches=(x,y,rx,ry)=>{
+    const ux=Math.max(p.x-x,0,x-p.x-p.w)/rx,uy=Math.max(p.y-y,0,y-foot)/ry;
+    return ux*ux+uy*uy<=1;
+  };
+  if(Math.abs(dx)<=24&&foot>=s.top&&p.y<=s.top+10||touches(s.x+26,s.top+32,37,32)){failWorm();return}
+  for(let i=0;i<7;i++){
+    const cy=s.top+34+i*9+Math.sin(i*.75+tick*.13)*i*.65,ry=34*(1-i*.07);
+    if(cy-ry<GY-12&&touches(s.x-i*19,cy,26*(1-i*.05),ry)){failWorm();return}
   }
 }
 function rushStep(){
@@ -580,7 +595,8 @@ function updateEventUI(){
   const r=L.ride,q=L.shark,s=L.worm,box=$('eventTag');let text='';
   if(r)text='모래벌레 질주  '+(Math.max(0,RIDE_FRAMES-r.age)/60).toFixed(1)+'초  ·  +'+r.bonus+'점';
   else if(q&&q.active)text='상어 '+q.wave+'/2  ·  방구방울로 쫓아내요!';
-  else if(s&&!s.gone&&s.age>=0&&Math.abs(p.x+15-s.x)<405)text=s.dive?'모래벌레가 땅속으로 사라져요!':s.age<21?'모래가 들썩여요!':'등 위의 과녁에 점프!';
+  else if(L.lastDive)text=L.lastDive==='missed'?'과녁을 지나쳤어요!':'모래벌레에 닿았어요!';
+  else if(s&&!s.gone&&s.age>=0&&Math.abs(p.x+15-s.x)<405)text='과녁에 착지하세요! 몸통에 닿으면 즉사';
   else if(L.greeting>0)text=L.greeting>128?'우주에서 만난 라이카':L.greeting>65?'라이카의 선물, 개껌!':'개껌을 받았어요!  하트 +1';
   if(box.hidden===!!text)box.hidden=!text;if(text)setWord('eventTag',text);
   if($('gas').hidden===(stage===2))$('gas').hidden=stage!==2;
@@ -681,6 +697,7 @@ function pause(){
   showMsg('잠깐 쉬는 중','준비되면 다시 출발해요!',score,[['계속하기',()=>{$('msg').classList.remove('show');state='play';setPlaying(true)}],['처음으로',toTitle,1]]);
 }
 function clearStage(){
+  if(stage===4&&(!L.ride||L.ride.age<RIDE_FRAMES)){if(!L.ride)failWorm(true);return}
   p.arrived=true;p.jumping=false;
   score+=500;updHud();tune([523,659,784,1047]);
   if(stage<4){
@@ -700,15 +717,16 @@ function gameOver(reason){
   p.jumping=false;p.milk=0;
   saveBest();snd(300,.5,'triangle',80);
   const w=WORLDS[stage];
-  const title=reason==='fall'?'앗, 아래로 떨어졌어요!':reason==='heat'?'자두가 더위에 지쳤어요':'앗, 힘이 다 빠졌어요';
-  showMsg(title,(stage+1)+'단계 '+w.name+'부터 하트 3개로 다시 시작할 수 있어요.',score,
+  const worm=reason==='worm'||reason==='missed';
+  const title=reason==='worm'?'모래벌레에 닿았어요!':reason==='missed'?'모래벌레를 놓쳤어요!':reason==='fall'?'앗, 아래로 떨어졌어요!':reason==='heat'?'자두가 더위에 지쳤어요':'앗, 힘이 다 빠졌어요';
+  showMsg(title,worm?'몸통에 닿으면 하트가 남아 있어도 바로 끝나요. 등 위 과녁에 점프로 착지해 모래벌레를 타야 사막을 통과할 수 있어요.':(stage+1)+'단계 '+w.name+'부터 하트 3개로 다시 시작할 수 있어요.',score,
     [[(stage+1)+'단계 다시 하기',retryStage],...(stage?[['1단계부터',startGame,1]]:[]),['처음으로',toTitle,1]]);
 }
 function hurt(amount=1,why='',pierce=false){
   if(p.inv||(!pierce&&p.milk))return;
   if(why)pops.push({x:p.x+15,y:p.y-14,t:0,txt:why+' -'+amount});
   p.jumping=false;lives=Math.max(0,lives-amount);updHud();snd(180,.3,'sawtooth',60);
-  if(lives<=0){if(why==='모래벌레')L.lastDive=true;else gameOver();return}
+  if(lives<=0){gameOver();return}
   p.vy=-7;p.vx=-p.face*4;p.inv=100;
 }
 
@@ -722,7 +740,7 @@ function moveY(o){o.y+=o.vy;o.on=null;for(const s of L.S){if(s.x>o.x+60||s.x+s.w
 
 function step(){
   tick++;
-  if(L.lastDive){wormEncounter(0);updateEventUI();if(L.worm.gone)gameOver();return}
+  if(L.lastDive){wormEncounter(0);updateEventUI();if(L.worm.gone)gameOver(L.lastDive);return}
   if(L.ride){rushStep();return}
   if(L.greeting>0){L.greeting--;p.face=1;p.vx=0;
     if(L.greeting===65&&!L.laika.gift){L.laika.gift=true;lives++;updHud();tune([523,659,784,1047])}
@@ -744,7 +762,7 @@ function step(){
   if(p.on)p.jumping=false;
   if(Wd.swim&&p.y<4){p.y=4;p.vy=0}
   if(p.y>H+50){lives=0;updHud();gameOver('fall');return}
-  if(L.worm){wormEncounter(prevFeet);if(L.ride){updateEventUI();return}if(state!=='play')return}
+  if(L.worm){wormEncounter(prevFeet);if(L.lastDive)return;if(L.ride){updateEventUI();return}if(state!=='play')return}
   collectMilk();
   if(Wd.key==='desert'){desertStep();if(state!=='play')return}
   refreshStatus();
