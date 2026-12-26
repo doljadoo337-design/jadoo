@@ -143,6 +143,12 @@ body.touch #gas{right:calc(110px + env(safe-area-inset-right));bottom:calc(21px 
 @media(max-width:600px){#eventTag{font-size:12px;top:69px;padding:4px 10px}body.touch #gas{right:calc(95px + env(safe-area-inset-right));width:57px;height:57px;font-size:15px;padding:4px 7px}body.touch #bj{width:74px;height:74px}body.touch .lr .pb{width:56px;height:56px}}
 @media(max-height:480px) and (orientation:landscape){#eventTag{top:43px;font-size:13px}}
 
+/* 게임을 실행하는 동안에만 브라우저의 제스처 대신 게임 입력을 쓴다. */
+html.in-game,body.playing,body.playing #stage,body.playing #wrap,body.playing #c,
+body.playing #pad,body.playing #pad *,body.playing #gas,body.playing #gas *,body.playing #hud .hb{
+  touch-action:none!important;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+}
+body.playing #pad button,body.playing #gas{-webkit-tap-highlight-color:transparent}
 </style>
 </head>
 <body>
@@ -834,7 +840,11 @@ function updHud(){
   $('hl').textContent='♥'.repeat(Math.max(0,lives))+'♡'.repeat(Math.max(0,3-lives));
 }
 function banner(t){const b=$('banner');b.textContent=t;b.classList.remove('show');void b.offsetWidth;b.classList.add('show')}
-function setPlaying(on,reset=false){document.body.classList.toggle('playing',on);if(on)startMusic(reset);else stopMusic()}
+function setPlaying(on,reset=false){
+  document.documentElement.classList.toggle('in-game',on);document.body.classList.toggle('playing',on);
+  if(!on||reset)resetControls();
+  if(on)startMusic(reset);else stopMusic();
+}
 
 function startGame(){$('mgal').replaceChildren();$('lbimg').removeAttribute('src');lbList=[];score=0;lives=3;stage=0;$('title').classList.remove('show');loadStage();tune([523,659,784])}
 let stageStartScore=0;
@@ -1568,20 +1578,59 @@ addEventListener('keyup',e=>{
   else if(k==='ArrowRight'||k==='d'||k==='D')keys.r=0;
   else if(k===' '||k==='ArrowUp'||k==='w'||k==='W')keys.j=0;
 });
-function bindBtn(el,k){
-  const on=e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}if(k==='j')jumpDown();else keys[k]=1;el.classList.add('on')};
-  const off=()=>{keys[k]=0;el.classList.remove('on')};
-  el.addEventListener('pointerdown',on);
-  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,off));
-  el.addEventListener('contextmenu',e=>e.preventDefault());
+// 손가락을 별도 입력으로 기록한다. 한 손을 떼도 다른 손의 입력은 유지된다.
+const pads=new Map([[$('bl'),'l'],[$('br'),'r'],[$('bj'),'j'],[$('gas'),'gas']]);
+const fingers=new Map();
+const touchNative='ontouchstart' in window||typeof TouchEvent!=='undefined'&&navigator.maxTouchPoints>0;
+if(navigator.maxTouchPoints>0)document.body.classList.add('touch');
+function pressPad(id,el){
+  if(state!=='play'||!pads.has(el)||fingers.has(id))return;
+  const k=pads.get(el);fingers.set(id,el);el.classList.add('on');
+  if(k==='j')jumpDown();else if(k==='gas')fart();else keys[k]=1;
 }
-bindBtn($('bl'),'l');bindBtn($('br'),'r');bindBtn($('bj'),'j');
-$('gas').addEventListener('click',()=>{fart();$('gas').blur()});
+function releasePad(id){
+  const el=fingers.get(id);if(!el)return;fingers.delete(id);
+  for(const held of fingers.values())if(held===el)return;
+  el.classList.remove('on');const k=pads.get(el);if(k!=='gas')keys[k]=0;
+}
+function resetControls(){
+  fingers.clear();for(const el of pads.keys())el.classList.remove('on');
+  keys.l=keys.r=keys.j=0;if(p)p.buf=0;
+}
+const captureTouch={capture:true,passive:false};
+function suppress(e){if(e.cancelable)e.preventDefault()}
+function handleGameTouch(e){
+  if(state!=='play')return;
+  const start=e.type==='touchstart',end=e.type==='touchend'||e.type==='touchcancel';
+  let block=e.touches.length>1||e.changedTouches.length>1;
+  for(let i=0;i<e.changedTouches.length;i++){
+    const t=e.changedTouches[i],id='t'+t.identifier,el=t.target?.closest?.('#pad .pb,#gas');
+    if(el||fingers.has(id))block=true;
+    if(touchNative&&start&&el)pressPad(id,el);
+    if(end)releasePad(id);
+  }
+  // 방향키와 점프 사이의 여백에서 시작한 터치도 확대·스크롤로 해석하지 않는다.
+  if(block||!e.target?.closest?.('#hud button'))suppress(e);
+  if(end&&e.touches.length===0)for(const id of fingers.keys())if(id[0]==='t')releasePad(id);
+}
+for(const type of ['touchstart','touchmove','touchend','touchcancel'])document.addEventListener(type,handleGameTouch,captureTouch);
+for(const type of ['gesturestart','gesturechange','gestureend','dblclick','contextmenu']){
+  document.addEventListener(type,e=>{if(state==='play')suppress(e)},captureTouch);
+}
+for(const el of pads.keys()){
+  el.addEventListener('pointerdown',e=>{
+    if(state!=='play'||e.pointerType==='touch'&&touchNative||el===$('gas')&&e.pointerType!=='touch')return;
+    suppress(e);try{el.setPointerCapture(e.pointerId)}catch(_){}pressPad('p'+e.pointerId,el);
+  });
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,e=>releasePad('p'+e.pointerId));
+}
+$('gas').addEventListener('click',e=>{if(e.pointerType!=='touch')fart();$('gas').blur()});
 $('go').addEventListener('click',startGame);
 $('pz').addEventListener('click',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(state==='play'&&!band)startMusic()});
 addEventListener('pagehide',stopMusic);addEventListener('pageshow',()=>{if(state==='play'&&!band)startMusic()});
-addEventListener('blur',()=>{keys.l=keys.r=keys.j=0});
+addEventListener('blur',resetControls);
+addEventListener('pagehide',resetControls);
 
 /* ---------- 루프 ---------- */
 let last=performance.now(),acc=0;
