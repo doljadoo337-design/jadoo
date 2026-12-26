@@ -250,7 +250,7 @@ const WORLDS=[
  {name:'도시',to:'도시로',key:'city',grav:.62,jump:-13,ground:'#7d8292',top:'#cfd3dc',plat:'#e07a5f',block:'#b5838d',enemy:'pigeon',hazard:'cone'},
  {name:'숲',to:'숲으로',key:'forest',grav:.62,jump:-13,ground:'#a0683a',top:'#5bc94f',plat:'#a0683a',block:'#c98b4f',enemy:'hedgehog',hazard:'thorn'},
  {name:'바다',to:'바다로',key:'sea',grav:.2,jump:-5.6,swim:1,ground:'#e2b874',top:'#f7dca0',plat:'#f28b82',block:'#c78a5a',enemy:'crab',hazard:'urchin'},
- {name:'우주',to:'우주로',key:'space',grav:.32,jump:-9.4,ground:'#6e62a6',top:'#b9b0e8',plat:'#8d82c4',block:'#9a8fd6',enemy:'alien',hazard:'crystal'},
+ {name:'우주',to:'우주로',key:'space',orbit:true,grav:.155,jump:-7.2,ground:'#6e62a6',top:'#b9b0e8',plat:'#8d82c4',block:'#9a8fd6',enemy:'alien',hazard:'crystal'},
  {name:'사막',to:'사막으로',key:'desert',grav:.62,jump:-13,ground:'#cf8a3f',top:'#f4c879',plat:'#b9763a',block:'#e0a85a',enemy:'scorpion',hazard:'cactus'}
 ];
 
@@ -448,13 +448,17 @@ function expandMap(i,l){
   l.greeting=0;l.pellets=[];l.dives=[];l.bubbles=[];l.reload=0;l.ride=null;l.eventText='';
   if(i===0){
     ledge(1590,184,160);spike(1830);row(1800,4,192);row(1970,4,242);
+    l.orbitTime=0;
+    // [중심 x, 중심 y, 좌우 폭, 상하 폭, 종류]. 라이카와 만나는 구간은 비워 둔다.
+    l.scrap=[[575,61,38,22,0],[932,177,43,49,1],[1310,93,57,33,2],[1920,149,70,75,1],[2610,100,51,46,2],[2990,116,65,57,0],[3380,91,51,39,1],[3830,144,62,74,2],[4390,164,55,62,1]].map(([cx,cy,dx,dy,type],i)=>({cx,cy,dx,dy,type,x:cx,y:cy,angle:i,phase:i*2.38,speed:.017+.003*(i%4),radius:[17,15,13][type]}));
     l.laika={x:2340,met:false};row(2420,4,233);enemy(2650,2880);ledge(2700,184,160);spike(2960);
   }else if(i===1){
     // 별도 목록으로 관리해 기존 고슴도치와 장애물의 위치·동작을 그대로 둔다.
-    l.ranger={x:2140,y:199,met:false,hello:0,cool:0,arrows:[],hits:0};
-    l.raiders=[['orc',1860],['troll',2350],['orc',3330],['troll',3950],['orc',5110]].map(([kind,home],i)=>{
-      const big=kind==='troll',w=big?54:34,h=big?66:43;
-      return {kind,home,x:home-w/2,y:GY-h,w,h,hp:big?2:1,flash:0,dead:0,phase:i*3.7};
+    l.ranger={x:2140,y:199,met:false,hello:0,cool:0,arrows:[],hits:0,face:1};
+    l.squad={active:false,age:0,cleared:0,stomps:0};
+    l.raiders=Array.from({length:10},(_,i)=>{
+      const big=[2,4,7,9].includes(i),w=big?50:32,h=big?64:42,home=2405+i*41;
+      return {kind:big?'troll':'orc',home,x:home-w/2,y:GY-h,w,h,hp:big?2:1,flash:0,dead:0,phase:i*1.9};
     });
     l.pellets=[205,1040,1920,2450,3120,4470,4760].map(cx=>({x:cx-18,y:GY-16,w:36,h:16,used:false}));
     row(1860,5,212);ledge(2050,199,160);row(2380,5,210);enemy(2540,2750);row(2750,3);ledge(3000,202,160);row(3260,4,240);
@@ -489,28 +493,40 @@ function preSea(){
   drawDog(184,16,1,0,false,0,WORLDS[2],g);$('mb').before(card);
 }
 function forestFoes(){
-  const a=L.ranger,cx=p.x+15;
-  if(!a.met&&cx>=2040){a.met=true;a.hello=134;tune([494,659,988])}
-  if(a.met){
-    if(a.hello)a.hello--;if(a.cool)a.cool--;
-    const side=a.hello>99?62:-62;
-    a.x+=(Math.max(30,cx+side)-a.x)*.115;
-    a.y+=(Math.max(124,Math.min(225,p.y-9))+Math.sin(tick*.074)*4-a.y)*.092;
-  }
-  for(const e of L.raiders){
-    if(!e.hp){e.dead++;continue}
-    if(e.flash)e.flash--;
-    const big=e.kind==='troll';e.x=e.home-e.w/2+Math.sin(tick*(big?.025:.045)+e.phase)*(big?24:16);
-    if(hit(p,e)){
-      if(p.vy>0&&p.jumping&&p.y+p.h-e.y<17){strikeFoe(e);p.vy=-9;p.jumping=true}
-      else if(!p.inv&&!p.milk){hurt(1,big?'트롤':'오크');if(state!=='play')return}
-    }
-  }
+  const a=L.ranger,cx=p.x+15,s=L.squad;
+  if(!a.met&&cx>=2040){a.met=true;a.hello=108;tune([494,659,988])}
   if(!a.met)return;
-  // 엘프는 새로 등장한 침입자만 겨눈다. 트롤은 두 발, 오크는 한 발.
-  if(!a.cool){
-    const target=L.raiders.find(e=>e.hp&&e.x+e.w>cx-38&&e.x<cx+Math.min(312,W*.54)&&!a.arrows.some(b=>b.target===e));
-    if(target){a.arrows.push({x:a.x+12,y:a.y-31,target,angle:0});a.cool=24;snd(960,.11,'sine',330)}
+  if(a.hello)a.hello--;if(a.cool)a.cool--;
+  const side=a.hello>82?62:-63;
+  a.x+=(Math.max(30,cx+side)-a.x)*.115;
+  a.y+=(Math.max(124,Math.min(225,p.y-9))+Math.sin(tick*.074)*4-a.y)*.092;
+  if(!s.active){
+    if(cx<2225)return;
+    s.active=true;a.hello=0;a.cool=49;snd(142,.48,'triangle',61);
+  }
+  s.age++;if(s.cleared)s.cleared++;
+  // 전열을 유지하며 접근한다. 대열 앞에 빈자리가 생기면 다음 병사가 좁혀 들어온다.
+  const live=L.raiders.filter(e=>e.hp).sort((b,c)=>b.x-c.x);
+  for(const e of L.raiders){if(!e.hp)e.dead++;if(e.flash)e.flash--}
+  if(!live.length){a.face=1;a.arrows=[];if(!s.cleared){s.cleared=1;tune([440,554,659,880])}return}
+  let last=-Infinity,room=live.reduce((n,e)=>n+e.w+2,0);
+  for(const e of live){
+    const mid=e.x+e.w/2,dx=cx-mid;
+    const march=1.15+Math.min(.93,Math.abs(dx)*.0025)+.12*Math.sin(e.phase+s.age*.12);
+    if(s.age>22)e.x+=Math.sign(dx)*Math.min(Math.abs(dx),march);
+    e.x=Math.max(1970,last,Math.min(3500-room,e.x));last=e.x+e.w+2;room-=e.w+2;
+  }
+  // 하강 시 가장 먼저 밟는 머리 하나만 판정한다. 점프 후에는 다른 머리로 연속 낙하 가능.
+  const touching=live.filter(e=>hit(p,e));
+  const under=touching.filter(e=>p.vy>0&&p.jumping&&p.y+p.h-e.y<=p.vy+9).sort((b,c)=>b.y-c.y)[0];
+  if(under){p.y=under.y-p.h;p.vy=-10.6;p.jumping=true;p.on=null;s.stomps++;strikeFoe(under);snd(420,.09,'sine',790)}
+  else if(touching.length&&!p.inv&&!p.milk){hurt(1,touching[0].kind==='troll'?'트롤':'오크');if(state!=='play')return}
+  // 이동 방향과 무관하게 가장 가까운 적을 사격한다. 물러서도 이미 발사한 화살은 추적한다.
+  const target=live.filter(e=>e.hp&&!a.arrows.some(b=>b.target===e)).sort((b,c)=>Math.abs(b.x+b.w/2-cx)-Math.abs(c.x+c.w/2-cx))[0];
+  if(target){const tx=target.x+target.w/2;a.face=tx<a.x?-1:1;
+    if(!a.cool&&Math.abs(tx-cx)<Math.max(430,W*.78)){
+      a.arrows.push({x:a.x+12*a.face,y:a.y-31,target,angle:0});a.cool=26;snd(960,.11,'sine',330)
+    }
   }
   for(const b of a.arrows){
     const e=b.target;if(!e.hp){b.done=true;continue}
@@ -524,6 +540,15 @@ function strikeFoe(e){
   e.hp--;e.flash=11;snd(205,.13,'triangle',75);
   if(!e.hp)addScore(e.kind==='troll'?200:100,e.x+e.w/2,e.y,'#fdde78');
   else for(let j=0;j<6;j++)parts.push({x:e.x+e.w/2,y:e.y+14,vx:(Math.random()-.5)*5,vy:-3*Math.random(),life:15,c:'#fff7a8',r:2});
+}
+function flyScrap(){
+  const n=++L.orbitTime;
+  for(const d of L.scrap){
+    const t=n*d.speed+d.phase;d.x=d.cx+d.dx*Math.sin(t);d.y=d.cy+d.dy*Math.cos(t*.86+d.phase);
+    d.angle=d.phase+n*(d.type===1?-.024:.018);
+    const ax=Math.max(0,Math.abs(d.x-p.x-15)-12),ay=Math.max(0,Math.abs(d.y-p.y-20)-17);
+    if(!p.inv&&!p.milk&&ax*ax+ay*ay<d.radius*d.radius){hurt(1,'우주 쓰레기');if(state!=='play')return}
+  }
 }
 function encounter(){
   const cx=p.x+15;
@@ -540,6 +565,7 @@ function encounter(){
     if(!bird.struck&&hit(p,{x:bird.x-16,y:bird.y-10,w:33,h:22})){bird.struck=true;hurt();if(state!=='play')return}
     if(t>=2.12)bird.done=true;
   }
+  if(L.scrap&&!L.greeting)flyScrap();
   if(L.ranger)forestFoes();
   if(L.shark){seaEncounter();if(state==='play')squidStep()}
 }
@@ -552,6 +578,7 @@ function fart(){
   pops.push({x,y:y-48,t:0,txt:'뽀글뽀글!'});
 }
 // 상어 두 마리 사이의 평탄한 구간. 발사·암전·회복은 같은 게임 시계에서 한 번만 진행한다.
+const INK_DURATION=9*60;
 function squidStep(){
   const a=L.squid,cx=p.x+15;if(a.done||a.age<0&&cx<2410)return;
   if(++a.age===0){a.x=cx+Math.min(268,W*.53);a.y=82;snd(590,.25,'sine',230)}
@@ -561,8 +588,9 @@ function squidStep(){
   if(t>=56&&t<80){const u=(t-56)/24;a.bx=a.sx+(cx-a.sx)*u;a.by=a.sy+(p.y+16-a.sy)*u-Math.sin(Math.PI*u)*32}
   if(t>56&&t<133){a.x+=2.6;a.y-=1.5}
   if(t===80)snd(105,.38,'sine',38);
-  if(t>=80)a.ink=Math.max(0,Math.min(1,(t-79)/13,(260-t)/46));
-  if(t>=260)a.done=true;
+  const end=80+INK_DURATION;
+  if(t>=80)a.ink=Math.max(0,Math.min(1,(t-79)/13,(end-t)/46));
+  if(t>=end)a.done=true;
 }
 function drawSquid(a){
   const t=a.age;if(t<0||t>132)return;const g=ctx;
@@ -595,7 +623,7 @@ function inkNight(a){
   const b=dogBrush;b.setTransform(3,0,0,3,0,0);b.clearRect(0,0,80,80);drawDog(25,22,p.face,p.anim,!!p.on&&Math.abs(p.vx)>.3,0,WORLDS[stage],b);
   b.save();b.globalCompositeOperation='source-in';b.fillStyle='#01020a';b.fillRect(0,0,80,80);b.restore();
   g.globalAlpha=v;g.shadowColor='#567bb2';g.shadowBlur=5*SC*DPR;g.drawImage(dogLayer,dx-40,p.y-22,80,80);g.shadowBlur=0;
-  g.translate(dx+10*p.face,dy-1);const h=(a.age===152||a.age===153)?.25:1;g.scale(p.face,h);
+  g.translate(dx+10*p.face,dy-1);const h=(a.age%145===7||a.age%145===8)?.25:1;g.scale(p.face,h);
   g.shadowColor='#a6e6ff';g.shadowBlur=7*SC*DPR;
   for(const x of [-4.5,4.5])oval(g,x,0,4.2,5.3,'#fcffff');g.shadowBlur=0;
   for(const x of [-4.5,4.5]){oval(g,x+1,.2,2.25,3.1,'#0a1127');circ(x+.1,-1,1,'white')}
@@ -694,11 +722,13 @@ function updateEventUI(){
   else if(L.lastDive)text=L.lastDive==='missed'?'과녁을 지나쳤어요!':'모래벌레에 닿았어요!';
   else if(s&&!s.gone&&s.age>=0&&Math.abs(p.x+15-s.x)<405)text='과녁에 착지하세요! 몸통에 닿으면 즉사';
   else if(L.ranger){
-    const a=L.ranger,e=L.raiders.find(o=>o.hp&&o.x+o.w>p.x-10&&o.x<p.x+270);
-    if(a.hello>90)text='엘프 궁수가 합류했어요!';
-    else if(e)text=(e.kind==='troll'?'트롤':'오크')+(a.met?'  ·  엘프 궁수가 엄호해요!':'가 나타났어요! 점프로 피하세요');
+    const a=L.ranger,s=L.squad,left=L.raiders.filter(o=>o.hp).length;
+    if(!s.active&&a.hello)text='엘프 궁수가 합류했어요!';
+    if(s.active&&left)text='오크·트롤 부대  '+left+'/10  ·  밟거나 뒤로 피하세요!';
+    if(s.cleared&&s.cleared<103)text='오크·트롤 부대 격퇴!';
   }
   else if(L.greeting>0)text=L.greeting>128?'우주에서 만난 라이카':L.greeting>65?'라이카의 선물, 개껌!':'개껌을 받았어요!  하트 +1';
+  else if(L.scrap&&L.orbitTime>72&&L.orbitTime<310)text='우주 쓰레기 주의! 공중에서도 다시 점프';
   if(box.hidden===!!text)box.hidden=!text;if(text)setWord('eventTag',text);
   if($('gas').hidden===(stage===2))$('gas').hidden=stage!==2;
   if(r){$('thermal').hidden=true;$('protection').hidden=true}
@@ -854,14 +884,17 @@ function step(){
   p.vx=Math.max(-max,Math.min(max,p.vx));if(Math.abs(p.vx)<.05)p.vx=0;
   if(p.on)p.coy=7;else if(p.coy>0)p.coy--;
   if(p.buf>0)p.buf--;
-  if(p.buf>0&&(p.coy>0||Wd.swim)){p.jumping=true;p.vy=Wd.jump;p.buf=0;p.coy=0;snd(Wd.swim?380:440,.12,'square',Wd.swim?520:880);
-    if(Wd.swim)for(let k=0;k<3;k++)parts.push({x:p.x+15,y:p.y+40,vx:(Math.random()-.5)*1.5,vy:-.5,life:40,c:'rgba(255,255,255,.8)',r:3,bub:1})}
-  if(!keys.j&&!Wd.swim&&p.vy<-4)p.vy=-4;
-  p.vy=Math.min(p.vy+Wd.grav,Wd.swim?2.6:12);
+  if(p.buf>0&&(p.coy>0||Wd.swim||Wd.orbit)){
+    const airborne=!p.on&&Wd.orbit;p.jumping=true;p.vy=airborne?-5.35:Wd.jump;p.buf=0;p.coy=0;
+    snd(Wd.swim?380:Wd.orbit?540:440,.12,Wd.orbit?'sine':'square',Wd.swim?520:880);
+    if(Wd.orbit)for(let k=0;k<7;k++)parts.push({x:p.x+6+k*3,y:p.y+37,vx:(k-3)*.32,vy:1+Math.random(),life:14,c:k%2?'#82eaff':'#fff7dc',r:1.8});
+    if(Wd.swim)for(let k=0;k<3;k++)parts.push({x:p.x+15+p.face*14,y:p.y+40,vx:(Math.random()-.5)*1.5,vy:-.5,life:40,c:'rgba(255,255,255,.8)',r:3,bub:1})}
+  if(!keys.j&&!Wd.swim&&p.vy<-4)p.vy=Wd.orbit?Math.max(-5.15,p.vy):-4;
+  p.vy=Math.min(p.vy+Wd.grav,Wd.swim?2.6:Wd.orbit?3.2:12);
   moveX(p);if(p.x<0){p.x=0;p.vx=0}
   moveY(p);
   if(p.on)p.jumping=false;
-  if(Wd.swim&&p.y<4){p.y=4;p.vy=0}
+  if((Wd.swim||Wd.orbit)&&p.y<4){p.y=4;p.vy=0}
   if(p.y>H+50){lives=0;updHud();gameOver('fall');return}
   if(L.worm){wormEncounter(prevFeet);if(L.lastDive)return;if(L.ride){updateEventUI();return}if(state!=='play')return}
   collectMilk();
@@ -877,21 +910,22 @@ function step(){
     if(e.x<e.a){e.x=e.a;e.vx=Math.abs(e.vx)}
     if(e.x+e.w>e.b){e.x=e.b-e.w;e.vx=-Math.abs(e.vx)}
     if(hit(p,e)){
-      if(p.vy>0&&p.y+p.h-e.y<20){e.alive=0;e.dead=0;p.jumping=true;p.vy=Wd.swim?-5:-8;addScore(100,e.x+17,e.y,'#fff');snd(220,.15,'square',110)}
+      if(p.vy>0&&p.y+p.h-e.y<20){e.alive=0;e.dead=0;p.jumping=true;p.vy=Wd.swim?-5:Wd.orbit?-5.5:-8;addScore(100,e.x+17,e.y,'#fff');snd(220,.15,'square',110)}
       else if(!p.inv&&!p.milk){hurt();if(state!=='play')return}
     }
   }
   if(!p.inv&&!p.milk)for(const z of L.Z){if(hit(p,{x:z.x+6,y:z.y+8,w:z.w-12,h:z.h-8})){hurt();if(state!=='play')return;break}}
   for(const q of L.P){if(!q.got&&Math.abs(q.x-(p.x+15))<24&&Math.abs(q.y-(p.y+20))<30){q.got=1;addScore(10,q.x,q.y);snd(988,.08,'square',1480)}}
   if(Wd.swim&&tick%24===0)parts.push({x:p.x+15+p.face*14,y:p.y+10,vx:0,vy:-.6,life:60,c:'rgba(255,255,255,.7)',r:2.5,bub:1});
-  if(hit(p,L.goal)||(Wd.swim&&p.x+p.w>=L.goal.x&&p.y<GY)){clearStage();return}
+  if(hit(p,L.goal)||((Wd.swim||Wd.orbit)&&p.x+p.w>=L.goal.x&&p.y<GY)){clearStage();return}
   if(p.x>L.end-p.w){p.x=L.end-p.w;p.vx=0}
 
   for(const q of parts){q.x+=q.vx;q.y+=q.vy;if(!q.bub)q.vy+=.15;q.life--}
   parts=parts.filter(q=>q.life>0);
   for(const q of pops)q.t++;
   pops=pops.filter(q=>q.t<45);
-  const target=Math.max(0,Math.min(L.end-W,p.x-W*.35));
+  const battle=L.squad?.active&&!L.squad.cleared&&p.x<2420;
+  const target=Math.max(0,Math.min(L.end-W,p.x-W*(battle?.20:.35)));
   cam+=(target-cam)*.15;
 }
 
@@ -1201,7 +1235,7 @@ function raiderArt(e){
   g.restore();
 }
 function rangerArt(a){
-  const g=ctx;g.save();g.translate(a.x,a.y);g.lineCap='round';g.lineJoin='round';
+  const g=ctx;g.save();g.translate(a.x,a.y);g.scale(a.face,1);g.lineCap='round';g.lineJoin='round';
   const edge='#123336',pull=a.cool>14?0:7,flutter=3*Math.sin(tick*.12);
   if(a.met){for(let k=0;k<6;k++){const t=(tick*1.4+k*12)%70;g.globalAlpha=1-t/70;ell(-t*.74,2+Math.sin(t*.13+k)*4,3,1.25,'#cef475',k+t*.03)}g.globalAlpha=1;ink(g,'M-24 -3 Q-3 3 19 -3 Q-2 14 -24 -3Z','#76ce87',edge,1.1)}
   g.save();g.rotate(flutter*.016);ink(g,'M-7 -36 Q-20 -25 -33 -18 L-25 -15 L-36 -7 Q-14 -2 -1 -12Z','#106457',edge,1.6);ink(g,'M-26 -11 Q-16 -10 -7 -24',null,'#80c18c',1.5);g.restore();
@@ -1222,17 +1256,37 @@ function rangerArt(a){
   for(const b of a.arrows){g.save();g.translate(b.x,b.y);g.rotate(b.angle);g.shadowColor='#6affe1';g.shadowBlur=6;ink(g,'M-40 0 H0',null,'#a2ffe4',2.8);ink(g,'M-30 0 H0',null,'#fff8cf',1.4);ink(g,'M-4 -4 L8 0 L-4 4 L-1 0Z','#fffbd7',edge,1);ink(g,'M-21 0 L-28 -4 L-35 -4 L-30 0 L-35 4 L-28 4Z','#5ae6a2',edge,1);g.restore()}
 }
 function forestArt(){
-  for(const e of L.raiders)if(e.x+e.w>cam-55&&e.x<cam+W+55)raiderArt(e);
+  if(L.squad.active){
+    for(let i=L.raiders.length-1;i>=0;i--){const e=L.raiders[i];if(e.x+e.w>cam-55&&e.x<cam+W+55)raiderArt(e)}
+  }
   const a=L.ranger;if(a.x<cam-55||a.x>cam+W+55)return;
   rangerArt(a);
   if(!a.met)speech(a.x,a.y-84,'엘프 궁수','#ddffdd');
   else if(a.hello>38)speech(a.x,a.y-83,'자두야, 내가 지켜줄게!','#ddffdd');
+  else if(L.squad.age>22&&L.squad.age<145&&!L.squad.cleared)speech(a.x,a.y-83,'뒤로 와! 내가 쏠게!','#ddffdd');
+}
+function scrapArt(d){
+  const g=ctx,edge='#261e42';g.save();g.translate(d.x,d.y);g.rotate(d.angle);g.lineJoin='round';g.lineCap='round';
+  // 파손된 위성, 로켓 단, 찢어진 합금 조각.
+  if(d.type===0){
+    for(const sign of [-1,1]){g.save();g.scale(sign,1);g.rotate(sign===1?.18:0);rr(0,-2,20,4,1,'#879bb6');
+      ink(g,'M8 -8 H25 L22 -2 L26 3 L23 9 H8Z','#32477d',edge,1.7);ink(g,'M10 -6 H21 M9 0 H22 M10 6 H22 M15 -7 V7 M20 -7 V7',null,'#74bef6',1);g.restore()}
+    rr(-9,-10,18,20,4,edge);rr(-7,-8,14,16,2,'#c0c8d9');rr(-6,1,12,5,1,'#66769e');ink(g,'M0 -8 V-17 M-7 -18 Q0 -10 7 -18Z','#ffe7b5',edge,1.5);circ(0,-18,2,'#ff6744');
+  }else if(d.type===1){
+    ink(g,'M-12 -6 L-21 -10 V10 L-12 6Z','#7e819a',edge,2);ink(g,'M-13 -9 L10 -9 L18 -4 L12 0 L17 7 L9 9 H-13Z',shade(g,-9,9,'#fff5da','#b0bcd0','#67688a'),edge,2);
+    rr(-10,-8,5,16,1,'#cf553c');ink(g,'M6 -8 L2 -3 L7 2 L3 6',null,edge,1.8);rr(-2,-6,4,3,1,'#fff6c5');
+  }else{
+    ink(g,'M-16 -9 L-4 -16 L1 -10 L13 -14 L9 -2 L16 7 L5 15 L-2 9 L-15 13 L-9 0Z','#9396ae',edge,2);
+    ink(g,'M-13 -8 L-5 -13 L-2 -5 L8 -8 L3 1 L-7 4Z','#e9dcd3');ink(g,'M-10 9 L-4 6 L2 10 M6 3 L10 7',null,'#565674',3);circ(1,-1,4,edge);
+  }
+  g.shadowColor='#ff563e';g.shadowBlur=6*SC*DPR;circ(-4,-4,3.2,'#d33638');circ(-4,-4,1.9,Math.sin(L.orbitTime*.15+d.phase)>0?'#fff58d':'#ff8a59');g.restore();
 }
 function extras(){
   if(L.laika&&Math.abs(L.laika.x-cam-W/2)<W/2+90)drawLaika(L.laika.x);
-  for(const f of L.pellets)if(!f.used&&f.x>cam-50&&f.x<cam+W+30){ctx.save();ctx.translate(f.x+f.w/2,GY);drawPellets(ctx);ctx.restore()}
   for(const b of L.dives)if(!b.done&&b.age>=0)diveBird(b);
+  if(L.scrap)for(const d of L.scrap)if(d.x>cam-40&&d.x<cam+W+40)scrapArt(d);
   if(L.ranger)forestArt();
+  for(const f of L.pellets)if(!f.used&&f.x>cam-50&&f.x<cam+W+30){ctx.save();ctx.translate(f.x+f.w/2,GY);drawPellets(ctx);ctx.restore()}
   if(L.shark){drawShark(L.shark);drawSquid(L.squid)}
   if(L.worm)drawWorm();
 }
